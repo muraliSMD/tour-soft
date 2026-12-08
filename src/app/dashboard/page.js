@@ -143,14 +143,14 @@ export default function DashboardPage() {
     if (user?.role === 'owner' || user?.role === 'admin') {
         return (
             <div className="space-y-8">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                      <div>
                         <h1 className="text-xl sm:text-2xl font-bold text-white">{user.role === 'owner' ? 'Owner' : 'Admin'} Dashboard</h1>
-                        <p className="text-text-muted">Manage your Academies</p>
+                        <p className="text-sm text-text-muted">Manage your Academies</p>
                      </div>
                      {user.role === 'owner' && (
-                        <Link href="/dashboard/academies/create">
-                            <Button>+ Create New Academy</Button>
+                        <Link href="/dashboard/academies/create" className="w-full sm:w-auto">
+                            <Button className="w-full sm:w-auto justify-center">+ Create New Academy</Button>
                         </Link>
                      )}
                 </div>

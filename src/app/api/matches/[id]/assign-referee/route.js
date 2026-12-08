@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Match from '@/models/Match';
 import { protect } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 // PUT /api/matches/[id]/assign-referee
 export async function PUT(req, { params }) {
@@ -17,11 +18,9 @@ export async function PUT(req, { params }) {
              return NextResponse.json({ message: 'Not authorized to assign referees' }, { status: 403 });
         }
 
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const match = await Match.findById(id);
-
-        if (!match) {
-            return NextResponse.json({ message: 'Match not found' }, { status: 404 });
-        }
+        assertTenantAccess(match, tenantCtx);
 
         match.referee = refereeId || undefined; // Allow unassigning by sending null
         await match.save();
@@ -33,6 +32,7 @@ export async function PUT(req, { params }) {
 
     } catch (error) {
         console.error('Error assigning referee:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

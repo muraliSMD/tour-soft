@@ -21,26 +21,26 @@ const Footer = () => {
                     <div>
                         <h3 className="font-semibold text-white mb-4">Product</h3>
                         <ul className="space-y-2">
-                            <li><Link href="#" className="text-text-muted hover:text-primary text-sm transition-colors">Features</Link></li>
-                            <li><Link href="#" className="text-text-muted hover:text-primary text-sm transition-colors">Pricing</Link></li>
-                            <li><Link href="#" className="text-text-muted hover:text-primary text-sm transition-colors">API</Link></li>
+                            <li><Link href="/features" className="text-text-muted hover:text-primary text-sm transition-colors">Features</Link></li>
+                            <li><Link href="/pricing" className="text-text-muted hover:text-primary text-sm transition-colors">Pricing</Link></li>
+                            <li><Link href="/tournamentdetails" className="text-text-muted hover:text-primary text-sm transition-colors">Tournaments</Link></li>
                         </ul>
                     </div>
 
                     <div>
-                        <h3 className="font-semibold text-white mb-4">Resources</h3>
+                        <h3 className="font-semibold text-white mb-4">Explore</h3>
                         <ul className="space-y-2">
-                            <li><Link href="#" className="text-text-muted hover:text-primary text-sm transition-colors">Documentation</Link></li>
-                            <li><Link href="#" className="text-text-muted hover:text-primary text-sm transition-colors">Guides</Link></li>
-                            <li><Link href="#" className="text-text-muted hover:text-primary text-sm transition-colors">Support</Link></li>
+                            <li><Link href="/academies" className="text-text-muted hover:text-primary text-sm transition-colors">Academies</Link></li>
+                            <li><Link href="/about" className="text-text-muted hover:text-primary text-sm transition-colors">About Us</Link></li>
+                            <li><Link href="/signup" className="text-text-muted hover:text-primary text-sm transition-colors">Get Started</Link></li>
                         </ul>
                     </div>
 
                     <div>
-                        <h3 className="font-semibold text-white mb-4">Legal</h3>
+                        <h3 className="font-semibold text-white mb-4">Account</h3>
                         <ul className="space-y-2">
-                            <li><Link href="#" className="text-text-muted hover:text-primary text-sm transition-colors">Privacy</Link></li>
-                            <li><Link href="#" className="text-text-muted hover:text-primary text-sm transition-colors">Terms</Link></li>
+                            <li><Link href="/login" className="text-text-muted hover:text-primary text-sm transition-colors">Log In</Link></li>
+                            <li><Link href="/forgot-password" className="text-text-muted hover:text-primary text-sm transition-colors">Reset Password</Link></li>
                         </ul>
                     </div>
                 </div>

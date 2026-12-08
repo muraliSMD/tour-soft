@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Tournament from '@/models/Tournament';
 import User from '@/models/User';
 import { protect } from '@/lib/auth';
+import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
 import '@/models/Academy'; // Ensure Academy model is registered for populate
 
 // GET /api/tournaments
@@ -11,37 +12,37 @@ export async function GET(req) {
         const user = await protect(req);
         await connectDB();
 
+        const tenantCtx = await resolveTenantContext(req, user, {
+            required: user.role === 'admin' || user.role === 'referee'
+        });
+
         let tournaments;
         const { searchParams } = new URL(req.url);
         const queryUser = searchParams.get('user');
 
-        // Filter tournaments based on user role
+        // Filter tournaments based on tenant + user role
         if (user.role === 'owner') {
-            // Owner sees ALL tournaments
-            if (queryUser) {
-                tournaments = await Tournament.find({ user: queryUser }).populate('academy');
-            } else {
-                tournaments = await Tournament.find().populate('academy');
-            }
-        } else if (user.role === 'admin') {
-            // Admin sees only their own tournaments
-            let query = { user: user.id };
-            
-            // If admin has sport specialization, filter by those sports too
-            if (user.sports && user.sports.length > 0) {
+            let query = {};
+            if (queryUser) query.user = queryUser;
+            query = withTenantFilter(tenantCtx.tenantId, query);
+            tournaments = await Tournament.find(query).populate('academy').sort({ createdAt: -1 });
+        } else if (user.role === 'admin' || user.role === 'referee') {
+            let query = { tenantId: tenantCtx.tenantId };
+            if (user.role === 'admin' && user.sports && user.sports.length > 0) {
                 query.game = { $in: user.sports };
             }
-            
-            tournaments = await Tournament.find(query).populate('academy');
+            tournaments = await Tournament.find(query).populate('academy').sort({ createdAt: -1 });
         } else {
-            // Player/Referee sees ALL tournaments (read-only)
-            tournaments = await Tournament.find().populate('academy');
+            // Player sees all public tournaments (or filtered by optional tenantId query param)
+            const query = withTenantFilter(tenantCtx.tenantId, {});
+            tournaments = await Tournament.find(query).populate('academy').sort({ createdAt: -1 });
         }
 
         return NextResponse.json(tournaments);
     } catch (error) {
         console.error('Error fetching tournaments:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: error.message === 'Not authorized, token failed' ? 401 : 500 });
+        const status = error instanceof TenantError ? error.status : (error.message === 'Not authorized, token failed' ? 401 : 500);
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
@@ -62,36 +63,16 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Please select a badminton event' }, { status: 400 });
         }
 
-        // Integrity Check: If academy is provided, verify user is an admin/owner of that academy
-        if (academy) {
-            // Re-fetch user with associatedAcademies populated if not available (assuming protect returns lean user)
-            // But usually protect returns the full user document.
-            // Let's assume user.associatedAcademies is available.
-            
-            // Note: If Protect middleware didn't populate associatedAcademies, we might need to fetch it.
-            // But based on User model, valid user object should have it if it's in the schema.
-            // However, protect usually fetches by ID. verify if associatedAcademies is fetched.
-            // If strict, we should check:
-             const isAuthorized = user.associatedAcademies?.some(
-                a => a.academy.toString() === academy && ['owner', 'admin'].includes(a.role)
-            ) || user.role === 'owner'; // Platform owner overrides
-
-            if (!isAuthorized) {
-                // Double check by fetching fresh user to be sure
-                const freshUser = await User.findById(user._id);
-                 const isReallyAuthorized = freshUser.associatedAcademies?.some(
-                    a => a.academy.toString() === academy && ['owner', 'admin'].includes(a.role)
-                ) || freshUser.role === 'owner';
-
-                if (!isReallyAuthorized) {
-                    return NextResponse.json({ message: 'Not authorized to create tournaments for this academy' }, { status: 403 });
-                }
-            }
-        }
+        // Resolve & validate tenant context (required for creating any tournament)
+        const tenantCtx = await resolveTenantContext(req, user, {
+            required: true,
+            explicitAcademyId: academy || null
+        });
 
         const tournament = await Tournament.create({
-            user: user._id, // Use _id from the protected user object
-            academy, // Optional academy link
+            tenantId: tenantCtx.tenantId,
+            user: user._id,
+            academy: academy || tenantCtx.academy?._id,
             title,
             game,
             format,
@@ -104,6 +85,7 @@ export async function POST(req) {
         return NextResponse.json(tournament, { status: 201 });
     } catch (error) {
         console.error('Error creating tournament:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

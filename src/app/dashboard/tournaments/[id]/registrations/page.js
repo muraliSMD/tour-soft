@@ -210,8 +210,8 @@ export default function RegistrationsManagementPage() {
 
             {/* Add Team Modal */}
             {isAddModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-                    <Card className="w-full max-w-lg p-6 relative">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-3 sm:p-4">
+                    <Card className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 relative">
                         <button 
                             onClick={() => setIsAddModalOpen(false)}
                             className="absolute top-4 right-4 text-text-muted hover:text-white"
@@ -233,7 +233,7 @@ export default function RegistrationsManagementPage() {
                                 />
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-sm font-medium text-text-muted mb-1">Player 1 Name</label>
                                     <input
@@ -256,7 +256,7 @@ export default function RegistrationsManagementPage() {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-sm font-medium text-text-muted mb-1">Phone Number</label>
                                     <input

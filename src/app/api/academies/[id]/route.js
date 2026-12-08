@@ -12,6 +12,8 @@ export async function GET(request, { params }) {
     let query = {};
     if (id.match(/^[0-9a-fA-F]{24}$/)) {
         query = { _id: id };
+    } else if (id.startsWith('ten_')) {
+        query = { tenantId: id };
     } else {
         query = { slug: id };
     }
@@ -51,17 +53,19 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
     }
 
-    // Check ownership or admin rights
-    let isAuthorized = academy.owner.toString() === user.id;
+    // Check ownership or same-tenant admin rights
+    let isAuthorized = user.role === 'owner' || academy.owner.toString() === user.id;
     
-    if (!isAuthorized) {
-        // Check if user is an admin of this academy
-        const freshUser = await User.findById(user.id);
-        const isAdmin = freshUser.associatedAcademies.some(
-            a => a.academy.toString() === id && ['admin'].includes(a.role)
-        );
-        
-        if (isAdmin) isAuthorized = true;
+    if (!isAuthorized && user.role === 'admin') {
+        if (user.tenantId && user.tenantId === academy.tenantId) {
+            isAuthorized = true;
+        } else {
+            const freshUser = await User.findById(user.id);
+            const isAdmin = freshUser.associatedAcademies.some(
+                a => a.academy.toString() === id && ['admin'].includes(a.role)
+            );
+            if (isAdmin) isAuthorized = true;
+        }
     }
 
     if (!isAuthorized) {
@@ -69,6 +73,8 @@ export async function PUT(request, { params }) {
     }
 
     const reqBody = await request.json();
+    delete reqBody.tenantId; // Never allow tenantId modification
+    delete reqBody.owner;
     academy = await Academy.findByIdAndUpdate(id, reqBody, {
       new: true,
       runValidators: true

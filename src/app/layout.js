@@ -12,10 +12,16 @@ export const metadata = {
   description: "The ultimate platform for organizing and managing multi-sport tournaments with ease and style.",
 };
 
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+};
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={inter.variable}>
-      <body className="bg-background text-text-main antialiased min-h-screen">
+      <body className="bg-background text-text-main antialiased min-h-screen overflow-x-hidden">
         {children}
       </body>
     </html>

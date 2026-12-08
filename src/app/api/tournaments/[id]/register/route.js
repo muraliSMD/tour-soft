@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Registration from '@/models/Registration';
+import Tournament from '@/models/Tournament';
 import { protect } from '@/lib/auth';
 
 export async function POST(req, { params }) {
@@ -8,7 +9,12 @@ export async function POST(req, { params }) {
         const user = await protect(req);
         await connectDB();
         
-        const { id: tournamentId } = await params; // Note: 'id' matches folder name [id] inside tournaments
+        const { id: tournamentId } = await params;
+        const tournament = await Tournament.findById(tournamentId);
+        if (!tournament) {
+            return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
+        }
+
         const body = await req.json();
         const { teamName, teamMembers, paymentAmount } = body;
 
@@ -17,6 +23,7 @@ export async function POST(req, { params }) {
         }
 
         const existingReg = await Registration.findOne({
+            tenantId: tournament.tenantId,
             tournament: tournamentId,
             user: user._id
         });
@@ -26,6 +33,7 @@ export async function POST(req, { params }) {
         }
 
         const registration = await Registration.create({
+            tenantId: tournament.tenantId,
             tournament: tournamentId,
             user: user._id,
             teamName,

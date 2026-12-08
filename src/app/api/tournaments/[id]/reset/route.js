@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Tournament from '@/models/Tournament';
 import Match from '@/models/Match';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 // Ensure models
 import '@/models/Match';
@@ -13,15 +14,14 @@ export async function POST(req, { params }) {
         requireAdmin(user);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
 
         const tournament = await Tournament.findById(id);
-        if (!tournament) {
-            return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
-        }
+        assertTenantAccess(tournament, tenantCtx);
 
         // Logic: Reset to Draft, Delete Matches
-        await Match.deleteMany({ tournament: id });
+        await Match.deleteMany({ tournament: id, tenantId: tournament.tenantId });
         
         tournament.status = 'Draft';
         await tournament.save();
@@ -30,6 +30,7 @@ export async function POST(req, { params }) {
 
     } catch (error) {
         console.error('Error resetting tournament:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

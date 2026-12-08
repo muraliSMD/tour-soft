@@ -1,67 +1,145 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
+import Academy from '@/models/Academy';
 import bcrypt from 'bcryptjs';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
 
-// GET /api/users - Get all users (Admin only)
+// GET /api/users - Get users scoped to active tenant
 export async function GET(req) {
     try {
         const user = await protect(req);
         requireAdmin(user);
         await connectDB();
 
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
+        const { searchParams } = new URL(req.url);
+        const roleFilter = searchParams.get('role');
+        const createdByFilter = searchParams.get('createdBy');
+
         let query = {};
         if (user.role !== 'owner') {
             query.role = { $ne: 'owner' };
         }
+        if (roleFilter) {
+            query.role = roleFilter;
+        }
+        if (createdByFilter) {
+            query.createdBy = createdByFilter;
+        }
+        query = withTenantFilter(tenantCtx.tenantId, query);
 
-        const users = await User.find(query).select('-password');
+        const users = await User.find(query)
+            .select('-password')
+            .populate('associatedAcademies.academy', 'name slug tenantId')
+            .sort({ createdAt: -1 });
+
         return NextResponse.json(users);
     } catch (error) {
         console.error('Error fetching users:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
-// POST /api/users - Create user (Admin only)
+// POST /api/users - Create user inside active or explicitly selected academy tenant
 export async function POST(req) {
     try {
         const user = await protect(req);
         requireAdmin(user);
         await connectDB();
 
-        const body = await req.json();
-        const { name, email, password, role } = body;
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
 
-        const userExists = await User.findOne({ email });
+        const body = await req.json();
+        const {
+            name,
+            email,
+            password,
+            role,
+            sports,
+            academyId,
+            phone,
+            pincode,
+            city,
+            state,
+            country
+        } = body;
+        const normalizedEmail = email?.toLowerCase();
+
+        const userExists = await User.findOne({ email: normalizedEmail });
         if (userExists) {
             return NextResponse.json({ message: 'User already exists' }, { status: 400 });
+        }
+
+        const requestedRole = role || 'player';
+        if (user.role !== 'owner' && requestedRole === 'owner') {
+            return NextResponse.json({ message: 'Not authorized to create owner accounts' }, { status: 403 });
         }
 
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
 
+        // Resolve target academy (explicit academyId for owner, or locked tenant academy for admin)
+        let targetAcademy = tenantCtx.academy || null;
+        if (user.role === 'owner' && academyId) {
+            targetAcademy = await Academy.findById(academyId);
+            if (!targetAcademy) {
+                return NextResponse.json({ message: 'Selected academy not found' }, { status: 404 });
+            }
+        }
+
+        const associatedAcademies = [];
+        let assignedTenantId = null;
+        let assignedAcademyName = '';
+
+        if (targetAcademy && ['admin', 'referee'].includes(requestedRole)) {
+            associatedAcademies.push({
+                academy: targetAcademy._id,
+                role: requestedRole
+            });
+            assignedTenantId = targetAcademy.tenantId;
+            assignedAcademyName = targetAcademy.name;
+        } else if (requestedRole !== 'owner' && tenantCtx.tenantId) {
+            assignedTenantId = tenantCtx.tenantId;
+        }
+
         const newUser = await User.create({
             name,
-            email,
+            email: normalizedEmail,
             password: hashedPassword,
-            role: role || 'player'
+            role: requestedRole,
+            tenantId: requestedRole === 'owner' ? null : assignedTenantId,
+            academyName: assignedAcademyName,
+            sports: sports || [],
+            phone,
+            pincode,
+            city,
+            state,
+            country,
+            associatedAcademies,
+            createdBy: user._id
         });
 
         if (newUser) {
-            return NextResponse.json({
-                _id: newUser._id,
-                name: newUser.name,
-                email: newUser.email,
-                role: newUser.role
-            }, { status: 201 });
+            const populatedUser = await User.findById(newUser._id)
+                .select('-password')
+                .populate('associatedAcademies.academy', 'name slug tenantId');
+            return NextResponse.json(populatedUser, { status: 201 });
         } else {
              return NextResponse.json({ message: 'Invalid user data' }, { status: 400 });
         }
 
     } catch (error) {
         console.error('Error creating user:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Match from '@/models/Match';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 // Ensure models are registered
 import '@/models/Tournament';
@@ -12,6 +13,7 @@ export async function GET(req, { params }) {
         const user = await protect(req);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role === 'admin' || user.role === 'referee' });
         const { id } = await params;
         
         const match = await Match.findById(id)
@@ -22,10 +24,15 @@ export async function GET(req, { params }) {
             return NextResponse.json({ message: 'Match not found' }, { status: 404 });
         }
 
+        if (user.role === 'admin' || user.role === 'referee' || (user.role === 'owner' && tenantCtx.tenantId)) {
+            assertTenantAccess(match, tenantCtx);
+        }
+
         return NextResponse.json(match);
     } catch (error) {
         console.error('Error fetching match:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
@@ -34,13 +41,11 @@ export async function PUT(req, { params }) {
         const user = await protect(req);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         
         const match = await Match.findById(id);
-
-        if (!match) {
-            return NextResponse.json({ message: 'Match not found' }, { status: 404 });
-        }
+        assertTenantAccess(match, tenantCtx);
 
         // Check permissions: Owner/Admin or Assigned Referee
         const canEdit = 
@@ -62,7 +67,8 @@ export async function PUT(req, { params }) {
         return NextResponse.json(match);
     } catch (error) {
         console.error('Error updating match:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
@@ -72,18 +78,17 @@ export async function DELETE(req, { params }) {
         requireAdmin(user);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         
         const match = await Match.findById(id);
-
-        if (!match) {
-            return NextResponse.json({ message: 'Match not found' }, { status: 404 });
-        }
+        assertTenantAccess(match, tenantCtx);
 
         await match.deleteOne();
         return NextResponse.json({ message: 'Match deleted successfully' });
     } catch (error) {
         console.error('Error deleting match:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

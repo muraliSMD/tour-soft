@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const registrationSchema = mongoose.Schema({
+    tenantId: {
+        type: String,
+        required: [true, 'Tenant ID is required'],
+        index: true
+    },
     tournament: {
         type: mongoose.Schema.Types.ObjectId,
         required: true,
@@ -62,5 +67,7 @@ const registrationSchema = mongoose.Schema({
 }, {
     timestamps: true
 });
+
+registrationSchema.index({ tenantId: 1, tournament: 1 });
 
 module.exports = mongoose.models.Registration || mongoose.model('Registration', registrationSchema);

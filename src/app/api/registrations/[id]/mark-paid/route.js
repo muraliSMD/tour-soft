@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Registration from '@/models/Registration';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 export async function PUT(req, { params }) {
     try {
@@ -9,13 +10,11 @@ export async function PUT(req, { params }) {
         requireAdmin(user);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         
         const registration = await Registration.findById(id);
-
-        if (!registration) {
-            return NextResponse.json({ message: 'Registration not found' }, { status: 404 });
-        }
+        assertTenantAccess(registration, tenantCtx);
 
         const body = await req.json();
         const { notes } = body;
@@ -30,6 +29,7 @@ export async function PUT(req, { params }) {
         return NextResponse.json(registration);
     } catch (error) {
          console.error('Error marking payment as paid:', error);
-         return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+         const status = error instanceof TenantError ? error.status : 500;
+         return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

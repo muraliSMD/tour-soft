@@ -1,6 +1,15 @@
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 
 const academySchema = mongoose.Schema({
+    tenantId: {
+        type: String,
+        required: true,
+        unique: true,
+        index: true,
+        immutable: true,
+        default: () => `ten_${crypto.randomBytes(6).toString('hex')}`
+    },
     name: {
         type: String,
         required: [true, 'Please add an academy name'],

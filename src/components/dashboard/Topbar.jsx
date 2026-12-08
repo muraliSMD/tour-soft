@@ -1,21 +1,55 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import useAuthStore from '@/store/useAuthStore';
+import api from '@/lib/axios';
 
 const Topbar = ({ isSidebarOpen, toggleSidebar }) => {
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+    const [isNotifOpen, setIsNotifOpen] = useState(false);
+    const [notifications, setNotifications] = useState([]);
+    const [academies, setAcademies] = useState([]);
     const dropdownRef = useRef(null);
+    const notifRef = useRef(null);
     const router = useRouter();
-    const { user, logout } = useAuthStore();
+    const { user, logout, activeTenantId, setActiveTenant } = useAuthStore();
 
-    // Close dropdown when clicking outside
+    // Fetch academies for Platform Owner tenant switcher & live notifications
+    useEffect(() => {
+        if (!user) return;
+
+        if (user.role === 'owner') {
+            api.get('/academies')
+                .then((res) => {
+                    const list = res.data?.data || [];
+                    setAcademies(list);
+                })
+                .catch((err) => console.error('Failed to load academies for tenant switcher', err));
+        }
+
+        api.get('/notifications')
+            .then((res) => setNotifications(res.data?.data || []))
+            .catch(() => setNotifications([]));
+    }, [user, activeTenantId]);
+
+    const handleTenantSwitch = (e) => {
+        const nextTenantId = e.target.value || null;
+        setActiveTenant(nextTenantId);
+        // Reload current view so all tenant-scoped stores re-fetch with new X-Tenant-Id
+        window.location.reload();
+    };
+
+    // Close dropdowns when clicking outside
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
                 setIsDropdownOpen(false);
+            }
+            if (notifRef.current && !notifRef.current.contains(event.target)) {
+                setIsNotifOpen(false);
             }
         };
 
@@ -39,7 +73,7 @@ const Topbar = ({ isSidebarOpen, toggleSidebar }) => {
 
     return (
         <header className={`fixed top-0 right-0 h-16 bg-background/80 backdrop-blur-md border-b border-white/5 z-30 flex items-center justify-between px-4 sm:px-6 lg:px-8 transition-all duration-300 left-0 ${isSidebarOpen ? 'md:left-64' : 'md:left-20'}`}>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2 sm:gap-4 min-w-0">
                  <Button size="sm" variant="ghost" className="md:hidden" onClick={toggleSidebar}>
                      <span className="sr-only">Toggle Sidebar</span>
                      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -53,15 +87,86 @@ const Topbar = ({ isSidebarOpen, toggleSidebar }) => {
                      </svg>
                  </Button>
 
-                <span className="text-text-muted text-sm font-medium">Dashboard</span>
+                <span className="hidden sm:inline text-text-muted text-sm font-medium truncate">Dashboard</span>
             </div>
             
-            <div className="flex items-center gap-4">
-                <Button size="sm" variant="ghost">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                    </svg>
-                </Button>
+            <div className="flex items-center gap-2 sm:gap-4">
+                {/* Tenant Switcher for Platform Owner (accessible on all screen sizes) */}
+                {user?.role === 'owner' && (
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                        <span className="hidden md:inline text-xs text-text-muted uppercase tracking-wider">Tenant:</span>
+                        <select
+                            value={activeTenantId || ''}
+                            onChange={handleTenantSwitch}
+                            aria-label="Switch active academy tenant"
+                            className="bg-surface border border-white/10 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-primary max-w-[140px] sm:max-w-[210px] truncate"
+                        >
+                            <option value="">All Academies</option>
+                            {academies.filter(a => a.tenantId).map((academy) => (
+                                <option key={academy._id} value={academy.tenantId}>
+                                    {academy.name} ({academy.tenantId})
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                )}
+
+                {/* Locked Tenant Badge for Academy Admin / Referee */}
+                {(user?.role === 'admin' || user?.role === 'referee') && user?.tenantId && (
+                    <span
+                        title="Active Academy Tenant ID"
+                        className="inline-flex items-center px-2 py-1 rounded-md bg-white/5 border border-white/10 text-[10px] sm:text-xs font-mono text-text-muted max-w-[110px] sm:max-w-none truncate"
+                    >
+                        {user.tenantId}
+                    </span>
+                )}
+
+                {/* Notifications Bell & Dropdown */}
+                <div className="relative" ref={notifRef}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setIsNotifOpen(!isNotifOpen)}
+                        className="relative"
+                    >
+                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                        </svg>
+                        {notifications.length > 0 && (
+                            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center">
+                                {notifications.length > 9 ? '9+' : notifications.length}
+                            </span>
+                        )}
+                    </Button>
+
+                    {isNotifOpen && (
+                        <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-surface/95 backdrop-blur-lg border border-white/10 rounded-lg shadow-xl overflow-hidden z-50">
+                            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                                <span className="text-sm font-semibold text-white">Notifications</span>
+                                <span className="text-xs text-text-muted">{notifications.length} active</span>
+                            </div>
+                            <div className="max-h-80 overflow-y-auto divide-y divide-white/5">
+                                {notifications.length > 0 ? (
+                                    notifications.map((n) => (
+                                        <Link
+                                            key={n.id}
+                                            href={n.href}
+                                            onClick={() => setIsNotifOpen(false)}
+                                            className="block px-4 py-3 hover:bg-white/5 transition-colors"
+                                        >
+                                            <p className="text-xs font-semibold text-primary">{n.title}</p>
+                                            <p className="text-xs text-white/90 mt-0.5 line-clamp-2">{n.message}</p>
+                                        </Link>
+                                    ))
+                                ) : (
+                                    <div className="px-4 py-8 text-center text-xs text-text-muted">
+                                        All caught up! No pending notifications.
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </div>
                 
                 {/* User Profile Dropdown */}
                 <div className="relative" ref={dropdownRef}>

@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Academy from '@/models/Academy';
 import User from '@/models/User';
 import { protect } from '@/lib/auth';
+import { generateTenantId } from '@/lib/tenant';
 
 // GET /api/academies
 export async function GET(request) {
@@ -21,37 +22,45 @@ export async function GET(request) {
 
     let query = {};
 
-    if (user) {
+    if (user && !isPublic) {
          if (user.role === 'owner') {
-            // Platform owner sees all
+            // Platform owner sees all academies
             query = {}; 
+        } else if (user.role === 'admin' || user.role === 'referee') {
+            // Strictly locked to their tenantId (with fallback to associatedAcademies)
+            if (user.tenantId) {
+                query = { tenantId: user.tenantId };
+            } else {
+                const userWithAssociations = await User.findById(user._id).select('associatedAcademies');
+                const academyIds = userWithAssociations?.associatedAcademies?.map(a => a.academy) || [];
+                query = {
+                    $or: [
+                        { owner: user._id },
+                        { _id: { $in: academyIds } }
+                    ]
+                };
+            }
         } else {
-            // Admin/Referee: Show associated
-            // Actually, if a user is logged in, should we show "My Academies" OR "All Academies"?
-            // Usually dashboard calls this to get "My Academies".
-            
-            const userWithAssociations = await User.findById(user._id).select('associatedAcademies');
-            const academyIds = userWithAssociations?.associatedAcademies?.map(a => a.academy) || [];
-            
-            query = {
-                $or: [
-                    { owner: user._id },
-                    { _id: { $in: academyIds } }
-                ]
-            };
+            // Player sees public academies
+            query = {};
         }
     } else {
-        // Unauthenticated User (Player/Guest)
-        // If 'public' param is true, or just default to showing all public academies?
-        // Let's assume the "Academy Directory" page needs ALL academies.
-        // We filter by 'isVerified' if we want to be strict, but let's show all for now.
         query = {};
     }
 
     // Apply strict selection for public feed to avoid leaking sensitive internal fields (if any)
     const academies = await Academy.find(query)
-      .select('name slug logo location sports isVerified owner description gallery bannerImage')
+      .select('tenantId name slug logo location sports isVerified owner description gallery bannerImage')
       .sort({ createdAt: -1 });
+
+    // Lazy backfill tenantId for any pre-migration academy missing one
+    for (const academy of academies) {
+      if (!academy.tenantId) {
+        const newTenantId = generateTenantId();
+        await Academy.updateOne({ _id: academy._id }, { $set: { tenantId: newTenantId } });
+        academy.tenantId = newTenantId;
+      }
+    }
 
     return NextResponse.json({ success: true, count: academies.length, data: academies });
   } catch (error) {
@@ -76,8 +85,9 @@ export async function POST(request) {
 
     const reqBody = await request.json();
 
-    // Add user as owner
+    // Add user as owner and always generate a fresh tenantId server-side
     reqBody.owner = user.id;
+    reqBody.tenantId = generateTenantId();
 
     // Generate slug manually
     if (reqBody.name) {

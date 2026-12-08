@@ -80,12 +80,12 @@ export default function AttendancePage() {
 
     return (
         <div className="space-y-6">
-             <div className="flex items-center justify-between">
-                <Button variant="ghost" onClick={() => router.back()}>← Back</Button>
-                <h2 className="text-2xl font-bold text-white">Daily Attendance</h2>
+             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <Button variant="ghost" onClick={() => router.back()} className="self-start sm:self-auto">← Back</Button>
+                <h2 className="text-xl sm:text-2xl font-bold text-white">Daily Attendance</h2>
             </div>
             
-            <Card className="p-4 flex flex-col md:flex-row gap-4 items-end">
+            <Card className="p-4 flex flex-col md:flex-row gap-4 md:items-end">
                 <div className="flex-1 w-full">
                     <label className="text-sm text-text-muted block mb-1">Date</label>
                     <input 
@@ -106,10 +106,11 @@ export default function AttendancePage() {
                         <option value="evening">Evening</option>
                     </select>
                 </div>
-                <Button onClick={handleSave} disabled={loading}>Save Attendance</Button>
+                <Button onClick={handleSave} disabled={loading} className="w-full md:w-auto justify-center">Save Attendance</Button>
             </Card>
 
             <Card className="p-0 overflow-hidden">
+                <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                     <thead>
                         <tr className="bg-surface-highlight border-b border-white/5 text-text-muted text-sm">
@@ -166,6 +167,7 @@ export default function AttendancePage() {
                         })}
                     </tbody>
                 </table>
+                </div>
             </Card>
         </div>
     );

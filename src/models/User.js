@@ -19,6 +19,11 @@ const userSchema = mongoose.Schema({
         enum: ['owner', 'admin', 'referee', 'player'],
         default: 'player'
     },
+    tenantId: {
+        type: String,
+        index: true,
+        default: null // Locked tenant for academy admin/referee; null for platform owner & global players
+    },
     sports: [{
         type: String
     }], // For admins - which sports they manage

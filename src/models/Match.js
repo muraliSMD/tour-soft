@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const matchSchema = mongoose.Schema({
+    tenantId: {
+        type: String,
+        required: [true, 'Tenant ID is required'],
+        index: true
+    },
     tournament: {
         type: mongoose.Schema.Types.ObjectId,
         required: true,
@@ -59,6 +64,9 @@ const matchSchema = mongoose.Schema({
 }, {
     timestamps: true
 });
+
+matchSchema.index({ tenantId: 1, tournament: 1 });
+matchSchema.index({ tenantId: 1, referee: 1 });
 
 // Force recompilation to ensure schema updates are picked up in dev
 if (mongoose.models.Match) {

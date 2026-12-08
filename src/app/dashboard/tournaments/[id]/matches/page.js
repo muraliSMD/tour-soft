@@ -134,7 +134,7 @@ export default function TournamentMatchesPage() {
                 <Card className="p-6">
                     <h3 className="text-lg font-semibold text-white mb-4">Create New Match</h3>
                     <form onSubmit={handleCreateMatch} className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-sm font-medium text-text-muted mb-1.5">Match Number</label>
                                 <input
@@ -167,7 +167,7 @@ export default function TournamentMatchesPage() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-sm font-medium text-text-muted mb-1.5">Team 1</label>
                                 <select

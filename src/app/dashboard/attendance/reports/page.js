@@ -73,17 +73,19 @@ export default function AttendanceReportsPage() {
                     // For now, let's assume fetching by batch retrieves records. 
                     // We will filter visually by 'students' list which IS filtered.
                     
-                    const res = await api.get(`/attendance?month=${month}&batch=${batch}`);
-                    setMonthlyData(res.data);
+                    const tenantQuery = selectedAdmin?.tenantId ? `&tenantId=${selectedAdmin.tenantId}` : '';
+                    const res = await api.get(`/attendance?month=${month}&batch=${batch}${tenantQuery}`);
+                    setMonthlyData(Array.isArray(res.data) ? res.data : []);
                 } catch (error) {
-                    console.error(error);
+                    console.error('Failed to fetch monthly attendance:', error.response?.data?.message || error.message);
+                    setMonthlyData([]);
                 } finally {
                     setLoading(false);
                 }
             };
             fetchMonthlyData();
         }
-    }, [month, batch, viewMode]);
+    }, [month, batch, viewMode, selectedAdmin]);
 
     const handleAdminSelect = (admin) => {
         setSelectedAdmin(admin);
@@ -176,31 +178,31 @@ export default function AttendanceReportsPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                  {user?.role === 'owner' && (
-                    <button onClick={handleBackToAcademies} className="text-text-muted hover:text-white transition-colors">
+                    <button onClick={handleBackToAcademies} className="self-start text-sm text-text-muted hover:text-white transition-colors">
                         ← Back to Academies
                     </button>
                 )}
                 <div>
-                    <h2 className="text-2xl font-bold text-white">Attendance Reports</h2>
-                    <p className="text-text-muted">
+                    <h2 className="text-xl sm:text-2xl font-bold text-white">Attendance Reports</h2>
+                    <p className="text-sm text-text-muted">
                         {selectedAdmin ? `Viewing report for ${selectedAdmin.name}` : 'Monthly view of student attendance'}
                     </p>
                 </div>
             </div>
 
-            <Card className="p-4 flex gap-4">
+            <Card className="p-4 flex flex-col sm:flex-row gap-3 sm:gap-4">
                 <input 
                     type="month" 
                     value={month}
                     onChange={e => setMonth(e.target.value)}
-                    className="bg-surface-highlight border border-white/10 rounded px-3 py-2 text-white"
+                    className="w-full sm:w-auto bg-surface-highlight border border-white/10 rounded px-3 py-2 text-white"
                 />
                  <select 
                     value={batch} 
                     onChange={(e) => setBatch(e.target.value)}
-                    className="bg-surface-highlight border border-white/10 rounded px-3 py-2 text-white"
+                    className="w-full sm:w-auto bg-surface-highlight border border-white/10 rounded px-3 py-2 text-white"
                 >
                     <option value="morning">Morning</option>
                     <option value="evening">Evening</option>

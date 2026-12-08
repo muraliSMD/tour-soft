@@ -18,23 +18,33 @@ export async function GET(request, { params }) {
     
     if (!user) return NextResponse.json({ success: false, error: 'Not authorized' }, { status: 401 });
 
-    // Check if requester has access to this academy
-    // Only fetching members if you are already a member/owner
-    // Implementation skipped for brevity, assuming UI hides this call if not auth.
+    const academy = await Academy.findById(id);
+    if (!academy) {
+        return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
+    }
 
-    // Find users who have this academy in their associatedAcademies
+    // Tenant isolation check: only platform owner or users locked to this academy's tenant can view staff
+    if (user.role !== 'owner' && user.tenantId && user.tenantId !== academy.tenantId) {
+        return NextResponse.json({ success: false, error: 'Forbidden: cross-tenant access denied' }, { status: 403 });
+    }
+
+    // Find users who belong to this tenant or have this academy in associatedAcademies
     const members = await User.find({
-        'associatedAcademies.academy': id
-    }).select('name email associatedAcademies');
+        $or: [
+            { tenantId: academy.tenantId },
+            { 'associatedAcademies.academy': id }
+        ]
+    }).select('name email role tenantId associatedAcademies');
 
     // Filter the output to clean up structure
     const cleanedMembers = members.map(m => {
-        const association = m.associatedAcademies.find(a => a.academy.toString() === id);
+        const association = m.associatedAcademies?.find(a => a.academy.toString() === id);
         return {
             _id: m._id,
             name: m.name,
             email: m.email,
-            role: association?.role || 'admin'
+            tenantId: m.tenantId,
+            role: association?.role || m.role || 'admin'
         };
     });
 
@@ -88,15 +98,21 @@ export async function POST(request, { params }) {
           try {
              userToInvite = await User.create({
                  name: email.split('@')[0], // Default name from email
-                 email: email,
+                 email: email.toLowerCase(),
                  password: await import('bcryptjs').then(bcrypt => bcrypt.hash('123456', 10)), // Temp password
-                 role: 'admin', // Default to admin since they are being invited as such
+                 role: role || 'admin',
+                 tenantId: academy.tenantId,
                  isActive: true
              });
              isNewUser = true;
           } catch(err) {
                return NextResponse.json({ success: false, error: 'Failed to create new user account: ' + err.message }, { status: 500 });
           }
+      }
+
+      // Check if user already belongs to a DIFFERENT tenant (enforce single-tenant lock for admin/referee)
+      if (userToInvite.role !== 'owner' && userToInvite.tenantId && userToInvite.tenantId !== academy.tenantId) {
+           return NextResponse.json({ success: false, error: 'User already belongs to another academy tenant' }, { status: 400 });
       }
 
       // Check if already a member
@@ -114,6 +130,11 @@ export async function POST(request, { params }) {
               }
           }
       };
+
+      // Lock user to this academy's tenantId (unless platform owner)
+      if (userToInvite.role !== 'owner') {
+          updateData.tenantId = academy.tenantId;
+      }
 
       // Upgrade top-level role if currently just a player
       if (userToInvite.role === 'player' || userToInvite.role === 'user') {
@@ -182,6 +203,10 @@ export async function DELETE(request, { params }) {
         const updatedUser = await User.findById(userId);
         if (updatedUser.associatedAcademies.length === 0 && updatedUser.role !== 'owner') {
             updatedUser.role = 'player';
+            updatedUser.tenantId = null;
+            await updatedUser.save();
+        } else if (updatedUser.tenantId === academy.tenantId && updatedUser.role !== 'owner') {
+            updatedUser.tenantId = null;
             await updatedUser.save();
         }
 

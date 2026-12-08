@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Match from '@/models/Match';
 import Tournament from '@/models/Tournament';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 export async function POST(req, { params }) {
     try {
@@ -10,12 +11,11 @@ export async function POST(req, { params }) {
         requireAdmin(user);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         const tournament = await Tournament.findById(id);
 
-        if (!tournament) {
-            return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
-        }
+        assertTenantAccess(tournament, tenantCtx);
 
         // CHECK PROGRESSION LEVEL
 
@@ -38,6 +38,7 @@ export async function POST(req, { params }) {
 
             // Create Final
             const finalMatch = {
+                tenantId: tournament.tenantId,
                 tournament: id,
                 matchNumber: semiFinals[semiFinals.length-1].matchNumber + 1,
                 team1: { name: completedSemis[0].winner === 'team1' ? completedSemis[0].team1.name : completedSemis[0].team2.name, score: 0 },
@@ -152,6 +153,7 @@ export async function POST(req, { params }) {
 
         const sfMatches = [
             {
+                tenantId: tournament.tenantId,
                 tournament: id,
                 matchNumber: nextMatchNum++,
                 team1: { name: semiFinalists[0].name, score: 0 },
@@ -163,6 +165,7 @@ export async function POST(req, { params }) {
                 group: 'Semi Final 1'
             },
             {
+                tenantId: tournament.tenantId,
                 tournament: id,
                 matchNumber: nextMatchNum++,
                 team1: { name: semiFinalists[1].name, score: 0 },
@@ -181,6 +184,7 @@ export async function POST(req, { params }) {
 
     } catch (error) {
         console.error('Error generating playoffs:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

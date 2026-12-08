@@ -48,6 +48,7 @@ export async function POST(req) {
         }
 
         const registration = await Registration.create({
+            tenantId: tournament.tenantId,
             tournament: tournamentId,
             teamName,
             teamMembers, // Expecting [{ name, phone, email }]

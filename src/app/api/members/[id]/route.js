@@ -2,22 +2,23 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Member from '@/models/Member';
 import { protect } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 export async function GET(req, { params }) {
     try {
         const user = await protect(req);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         const member = await Member.findById(id);
 
-        if (!member) {
-            return NextResponse.json({ message: 'Member not found' }, { status: 404 });
-        }
+        assertTenantAccess(member, tenantCtx);
         return NextResponse.json(member);
     } catch (error) {
         console.error('Error fetching member:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
@@ -26,12 +27,11 @@ export async function PUT(req, { params }) {
         const user = await protect(req);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         const member = await Member.findById(id);
 
-        if (!member) {
-            return NextResponse.json({ message: 'Member not found' }, { status: 404 });
-        }
+        assertTenantAccess(member, tenantCtx);
 
         const body = await req.json();
         const { name, email, phone, type, batch, category, status, notes } = body;
@@ -49,7 +49,8 @@ export async function PUT(req, { params }) {
         return NextResponse.json(member);
     } catch (error) {
         console.error('Error updating member:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
@@ -58,18 +59,17 @@ export async function DELETE(req, { params }) {
         const user = await protect(req);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         const member = await Member.findById(id);
 
-        if (!member) {
-            return NextResponse.json({ message: 'Member not found' }, { status: 404 });
-        }
+        assertTenantAccess(member, tenantCtx);
         
-        // Permission check
         const isOwner = user.role === 'owner';
+        const isTenantAdmin = user.role === 'admin' && member.tenantId === tenantCtx.tenantId;
         const isCreator = member.user.toString() === user.id;
 
-        if (!isOwner && !isCreator) {
+        if (!isOwner && !isTenantAdmin && !isCreator) {
              return NextResponse.json({ message: 'Not authorized to delete this member' }, { status: 403 });
         }
         
@@ -77,6 +77,7 @@ export async function DELETE(req, { params }) {
         return NextResponse.json({ message: 'Member removed' });
     } catch (error) {
          console.error('Error deleting member:', error);
-         return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+         const status = error instanceof TenantError ? error.status : 500;
+         return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

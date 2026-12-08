@@ -1,35 +1,32 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
-
-// Generate JWT
-const generateToken = (id) => {
-    return jwt.sign({ id }, process.env.JWT_SECRET, {
-        expiresIn: '30d',
-    });
-};
+import { generateToken, protect } from '@/lib/auth';
+import { resolveTenantContext } from '@/lib/tenant';
 
 export async function POST(req) {
     try {
         await connectDB();
         
         const body = await req.json();
-        const { name, email, password, role, creatorRole, sports } = body;
+        const { name, email, password, role, creatorRole, sports, tenantId: bodyTenantId } = body;
 
         if (!name || !email || !password) {
             return NextResponse.json({ message: 'Please include all fields' }, { status: 400 });
         }
 
+        const normalizedEmail = email.toLowerCase();
+
         // Check if user exists
-        const userExists = await User.findOne({ email });
+        const userExists = await User.findOne({ email: normalizedEmail });
         if (userExists) {
             return NextResponse.json({ message: 'User already exists' }, { status: 400 });
         }
 
         // Role validation logic (ported from Express)
         const requestedRole = role || 'player';
+        let assignedTenantId = null;
 
         if (requestedRole !== 'player') {
             if (!creatorRole) {
@@ -37,9 +34,16 @@ export async function POST(req) {
             }
             
             if (creatorRole === 'owner') {
-                // Allowed
+                assignedTenantId = bodyTenantId || null;
             } else if (creatorRole === 'admin' && ['referee', 'player'].includes(requestedRole)) {
-                // Allowed
+                // Lock to the creating admin's tenant
+                try {
+                    const creator = await protect(req);
+                    const tenantCtx = await resolveTenantContext(req, creator, { required: true });
+                    assignedTenantId = tenantCtx.tenantId;
+                } catch (e) {
+                    assignedTenantId = bodyTenantId || null;
+                }
             } else {
                  return NextResponse.json({ message: 'You do not have permission to create this role' }, { status: 403 });
             }
@@ -52,9 +56,10 @@ export async function POST(req) {
         // Create user
         const user = await User.create({
             name,
-            email,
+            email: normalizedEmail,
             password: hashedPassword,
             role: requestedRole,
+            tenantId: assignedTenantId,
             sports: sports || []
         });
 
@@ -64,8 +69,9 @@ export async function POST(req) {
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                tenantId: user.tenantId,
                 sports: user.sports,
-                token: generateToken(user._id)
+                token: generateToken(user)
             }, { status: 201 });
         } else {
             return NextResponse.json({ message: 'Invalid user data' }, { status: 400 });
