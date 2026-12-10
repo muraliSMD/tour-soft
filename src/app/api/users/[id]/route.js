@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
+import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
+import Academy from '@/models/Academy';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 export async function GET(req, { params }) {
     try {
@@ -9,17 +12,22 @@ export async function GET(req, { params }) {
         requireAdmin(user);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
-        const foundUser = await User.findById(id).select('-password');
+        const foundUser = await User.findById(id)
+            .select('-password')
+            .populate('associatedAcademies.academy', 'name slug tenantId');
 
         if (!foundUser) {
             return NextResponse.json({ message: 'User not found' }, { status: 404 });
         }
 
+        assertTenantAccess(foundUser, tenantCtx);
         return NextResponse.json(foundUser);
     } catch (error) {
         console.error('Error fetching user:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
@@ -29,6 +37,7 @@ export async function PUT(req, { params }) {
         requireAdmin(user);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         const foundUser = await User.findById(id);
 
@@ -36,27 +45,62 @@ export async function PUT(req, { params }) {
             return NextResponse.json({ message: 'User not found' }, { status: 404 });
         }
 
+        assertTenantAccess(foundUser, tenantCtx);
+
         const body = await req.json();
         
         foundUser.name = body.name || foundUser.name;
-        foundUser.email = body.email || foundUser.email;
-        foundUser.role = body.role || foundUser.role;
-        foundUser.sports = body.sports || foundUser.sports;
-        foundUser.isActive = body.isActive !== undefined ? body.isActive : foundUser.isActive;
+        foundUser.email = body.email ? body.email.toLowerCase() : foundUser.email;
+        if (body.role && (user.role === 'owner' || body.role !== 'owner')) {
+            foundUser.role = body.role;
+        }
+        if (body.sports !== undefined) foundUser.sports = body.sports;
+        if (body.isActive !== undefined) foundUser.isActive = body.isActive;
+        if (body.academyName !== undefined) foundUser.academyName = body.academyName;
+        if (body.phone !== undefined) foundUser.phone = body.phone;
+        if (body.pincode !== undefined) foundUser.pincode = body.pincode;
+        if (body.city !== undefined) foundUser.city = body.city;
+        if (body.state !== undefined) foundUser.state = body.state;
+        if (body.country !== undefined) foundUser.country = body.country;
+        if (body.password && body.password.trim().length > 0) {
+            const salt = await bcrypt.genSalt(10);
+            foundUser.password = await bcrypt.hash(body.password, salt);
+        }
+
+        // Handle explicit academy assignment (Platform Owner only)
+        if (user.role === 'owner' && body.academyId !== undefined) {
+            if (body.academyId) {
+                const targetAcademy = await Academy.findById(body.academyId);
+                if (!targetAcademy) {
+                    return NextResponse.json({ message: 'Selected academy not found' }, { status: 404 });
+                }
+                const assignedRole = ['admin', 'referee', 'owner'].includes(foundUser.role)
+                    ? foundUser.role
+                    : 'admin';
+                foundUser.tenantId = foundUser.role === 'owner' ? null : targetAcademy.tenantId;
+                foundUser.academyName = targetAcademy.name;
+                foundUser.associatedAcademies = [{
+                    academy: targetAcademy._id,
+                    role: assignedRole
+                }];
+            } else if (foundUser.role !== 'owner') {
+                // Explicitly unassigned
+                foundUser.tenantId = null;
+                foundUser.academyName = '';
+                foundUser.associatedAcademies = [];
+            }
+        }
 
         const updatedUser = await foundUser.save();
+        const populatedUser = await User.findById(updatedUser._id)
+            .select('-password')
+            .populate('associatedAcademies.academy', 'name slug tenantId');
 
-        return NextResponse.json({
-            _id: updatedUser._id,
-            name: updatedUser.name,
-            email: updatedUser.email,
-            role: updatedUser.role,
-            sports: updatedUser.sports,
-            isActive: updatedUser.isActive
-        });
+        return NextResponse.json(populatedUser);
     } catch (error) {
          console.error('Error updating user:', error);
-         return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+         const status = error instanceof TenantError ? error.status : 500;
+         return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
@@ -66,6 +110,7 @@ export async function DELETE(req, { params }) {
         requireAdmin(user);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         const foundUser = await User.findById(id);
 
@@ -73,10 +118,13 @@ export async function DELETE(req, { params }) {
             return NextResponse.json({ message: 'User not found' }, { status: 404 });
         }
 
+        assertTenantAccess(foundUser, tenantCtx);
+
         await foundUser.deleteOne();
         return NextResponse.json({ message: 'User removed' });
     } catch (error) {
         console.error('Error deleting user:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

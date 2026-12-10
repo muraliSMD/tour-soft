@@ -1,18 +1,17 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
-
-// Generate JWT
-const generateToken = (id) => {
-    return jwt.sign({ id }, process.env.JWT_SECRET, {
-        expiresIn: '30d',
-    });
-};
+import Academy from '@/models/Academy';
+import { generateToken } from '@/lib/auth';
+import { getPlayerSlug } from '@/lib/routes';
+import { checkRateLimit } from '@/lib/rateLimit';
 
 export async function POST(req) {
     try {
+        const rateLimited = checkRateLimit(req, { key: 'auth-login', limit: 10, windowMs: 15 * 60 * 1000 });
+        if (rateLimited) return rateLimited;
+
         await connectDB();
         
         const body = await req.json();
@@ -25,24 +24,46 @@ export async function POST(req) {
             if (user.isActive === false) {
                 return NextResponse.json({ message: 'Account is disabled. Please contact your administrator.' }, { status: 403 });
             }
+
+            // Ensure admin/referee has tenantId & academySlug resolved from their associated academy
+            let tenantId = user.tenantId || null;
+            let academySlug = null;
+
+            if (user.role === 'player') {
+                academySlug = getPlayerSlug(user.name);
+            } else if (user.role === 'admin' || user.role === 'referee') {
+                let academy = null;
+                if (tenantId) {
+                    academy = await Academy.findOne({ tenantId }).select('tenantId slug');
+                } else if (user.associatedAcademies?.length > 0) {
+                    academy = await Academy.findById(user.associatedAcademies[0].academy).select('tenantId slug');
+                    if (academy?.tenantId) {
+                        tenantId = academy.tenantId;
+                        await User.updateOne({ _id: user._id }, { $set: { tenantId } });
+                        user.tenantId = tenantId;
+                    }
+                }
+                academySlug = academy?.slug || null;
+            } else if (user.role === 'owner') {
+                const ownedAcademy = await Academy.findOne({ owner: user._id }).sort({ createdAt: 1 }).select('slug');
+                academySlug = ownedAcademy?.slug || 'platform';
+            }
             
             return NextResponse.json({
                 _id: user.id,
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                tenantId,
+                academySlug,
                 sports: user.sports,
-                token: generateToken(user._id)
+                token: generateToken(user)
             });
         } else {
             return NextResponse.json({ message: 'Invalid credentials' }, { status: 400 });
         }
     } catch (error) {
         console.error('Login Error:', error);
-        return NextResponse.json({ 
-            message: 'Server error', 
-            error: error.message,
-            stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-        }, { status: 500 });
+        return NextResponse.json({ message: 'Server error' }, { status: 500 });
     }
 }

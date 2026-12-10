@@ -12,6 +12,8 @@ export async function GET(request, { params }) {
     let query = {};
     if (id.match(/^[0-9a-fA-F]{24}$/)) {
         query = { _id: id };
+    } else if (id.startsWith('ten_')) {
+        query = { tenantId: id };
     } else {
         query = { slug: id };
     }
@@ -51,17 +53,19 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
     }
 
-    // Check ownership or admin rights
-    let isAuthorized = academy.owner.toString() === user.id;
+    // Check ownership or same-tenant admin rights
+    let isAuthorized = user.role === 'owner' || academy.owner.toString() === user.id;
     
-    if (!isAuthorized) {
-        // Check if user is an admin of this academy
-        const freshUser = await User.findById(user.id);
-        const isAdmin = freshUser.associatedAcademies.some(
-            a => a.academy.toString() === id && ['admin'].includes(a.role)
-        );
-        
-        if (isAdmin) isAuthorized = true;
+    if (!isAuthorized && user.role === 'admin') {
+        if (user.tenantId && user.tenantId === academy.tenantId) {
+            isAuthorized = true;
+        } else {
+            const freshUser = await User.findById(user.id);
+            const isAdmin = freshUser.associatedAcademies.some(
+                a => a.academy.toString() === id && ['admin'].includes(a.role)
+            );
+            if (isAdmin) isAuthorized = true;
+        }
     }
 
     if (!isAuthorized) {
@@ -69,7 +73,33 @@ export async function PUT(request, { params }) {
     }
 
     const reqBody = await request.json();
-    academy = await Academy.findByIdAndUpdate(id, reqBody, {
+
+    // Explicit field allowlist — prevents mass assignment of tenantId, owner, isVerified, or subscription
+    const allowedFields = [
+        'name',
+        'description',
+        'logo',
+        'bannerImage',
+        'gallery',
+        'contactEmail',
+        'contactPhone',
+        'website',
+        'location',
+        'socialLinks',
+        'sports'
+    ];
+    const safeUpdate = {};
+    for (const field of allowedFields) {
+        if (reqBody[field] !== undefined) {
+            // Skip empty optional email/website strings so Mongoose regex validators don't reject blank optional fields
+            if ((field === 'website' || field === 'contactEmail') && reqBody[field] === '') {
+                continue;
+            }
+            safeUpdate[field] = reqBody[field];
+        }
+    }
+
+    academy = await Academy.findByIdAndUpdate(id, { $set: safeUpdate }, {
       new: true,
       runValidators: true
     });
@@ -99,11 +129,11 @@ export async function DELETE(request, { params }) {
       return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
     }
 
-    // Check ownership ONLY for deletion
-    const isOwner = academy.owner.toString() === user.id;
+    // Strict check: ONLY Platform Owner can delete an academy (Academy Admins cannot delete)
+    const isOwner = user.role === 'owner' && academy.owner.toString() === user.id;
     
     if (!isOwner) {
-        return NextResponse.json({ success: false, error: 'Only the Academy Owner can delete this academy' }, { status: 403 });
+        return NextResponse.json({ success: false, error: 'Only the Platform Owner can delete an academy' }, { status: 403 });
     }
 
     await Academy.findByIdAndDelete(id);

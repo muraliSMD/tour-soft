@@ -44,16 +44,16 @@ export default function MatchScoringPage() {
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
-            <div className="flex justify-between items-center">
-                <h2 className="text-2xl font-bold text-white">Match #{activeMatch.matchNumber} - Live Scoring</h2>
-                <Button variant="ghost" onClick={() => router.back()}>← Back</Button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-xl sm:text-2xl font-bold text-white">Match #{activeMatch.matchNumber} - Live Scoring</h2>
+                <Button variant="ghost" onClick={() => router.back()} className="self-start sm:self-auto">← Back</Button>
             </div>
 
             {isMatchCompleted && (
-                <Card className="p-6 bg-green-500/10 border-green-500/20">
+                <Card className="p-4 sm:p-6 bg-green-500/10 border-green-500/20">
                     <div className="text-center">
-                        <h3 className="text-2xl font-bold text-green-500 mb-2">Match Completed! 🏆</h3>
-                        <p className="text-white text-xl">
+                        <h3 className="text-xl sm:text-2xl font-bold text-green-500 mb-2">Match Completed! 🏆</h3>
+                        <p className="text-white text-lg sm:text-xl">
                             Winner: {activeMatch.winner === 'team1' ? activeMatch.team1.name : activeMatch.team2.name}
                         </p>
                     </div>
@@ -61,12 +61,12 @@ export default function MatchScoringPage() {
             )}
 
             {/* Scoreboard */}
-            <Card className="p-8">
-                <div className="grid grid-cols-3 gap-6 mb-8">
+            <Card className="p-4 sm:p-8">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-6 sm:mb-8">
                     {/* Team 1 */}
-                    <div className="text-center">
-                        <h3 className="text-lg font-semibold text-white mb-2">{activeMatch.team1.name}</h3>
-                        <div className="text-6xl font-bold text-primary mb-4">
+                    <div className="text-center p-4 rounded-xl bg-background/40 sm:bg-transparent border border-white/5 sm:border-0">
+                        <h3 className="text-base sm:text-lg font-semibold text-white mb-2 truncate">{activeMatch.team1.name}</h3>
+                        <div className="text-5xl sm:text-6xl font-bold text-primary mb-4">
                             {activeMatch.team1.score}
                         </div>
                         {canScore && !isMatchCompleted && (
@@ -81,18 +81,18 @@ export default function MatchScoringPage() {
                     </div>
 
                     {/* VS Separator */}
-                    <div className="flex flex-col items-center justify-center">
-                        <span className="text-text-muted text-xl mb-2">vs</span>
+                    <div className="flex flex-row sm:flex-col items-center justify-center gap-4 sm:gap-0 py-2 sm:py-0 border-y sm:border-y-0 border-white/5">
+                        <span className="text-text-muted text-lg sm:text-xl sm:mb-2">vs</span>
                         <div className="text-center">
-                            <p className="text-sm text-text-muted">Target</p>
-                            <p className="text-2xl font-bold text-white">{activeMatch.targetScore}</p>
+                            <p className="text-xs sm:text-sm text-text-muted">Target</p>
+                            <p className="text-xl sm:text-2xl font-bold text-white">{activeMatch.targetScore}</p>
                         </div>
-                        {canScore && !isMatchCompleted && activeMatch.scoreHistory?.length > 0 && (
+                        {canScore && activeMatch.scoreHistory?.length > 0 && (
                             <Button 
                                 variant="danger" 
                                 size="sm" 
                                 onClick={handleUndo}
-                                className="mt-4"
+                                className="sm:mt-4"
                             >
                                 ↶ Undo Last Point
                             </Button>
@@ -100,9 +100,9 @@ export default function MatchScoringPage() {
                     </div>
 
                     {/* Team 2 */}
-                    <div className="text-center">
-                        <h3 className="text-lg font-semibold text-white mb-2">{activeMatch.team2.name}</h3>
-                        <div className="text-6xl font-bold text-primary mb-4">
+                    <div className="text-center p-4 rounded-xl bg-background/40 sm:bg-transparent border border-white/5 sm:border-0">
+                        <h3 className="text-base sm:text-lg font-semibold text-white mb-2 truncate">{activeMatch.team2.name}</h3>
+                        <div className="text-5xl sm:text-6xl font-bold text-primary mb-4">
                             {activeMatch.team2.score}
                         </div>
                         {canScore && !isMatchCompleted && (

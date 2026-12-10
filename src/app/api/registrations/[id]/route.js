@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Registration from '@/models/Registration';
 import { protect } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 export async function PUT(req, { params }) {
     try {
@@ -56,7 +57,10 @@ export async function DELETE(req, { params }) {
         const isOwnerOrAdmin = user.role === 'owner' || user.role === 'admin';
         const isCreator = registration.user && registration.user.toString() === user.id;
 
-        if (!isOwnerOrAdmin && !isCreator) {
+        if (isOwnerOrAdmin) {
+            const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
+            assertTenantAccess(registration, tenantCtx);
+        } else if (!isCreator) {
              return NextResponse.json({ message: 'Not authorized' }, { status: 403 });
         }
 
@@ -64,6 +68,7 @@ export async function DELETE(req, { params }) {
         return NextResponse.json({ message: 'Registration cancelled' });
     } catch (error) {
         console.error('Error deleting registration:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

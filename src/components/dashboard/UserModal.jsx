@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { X, Eye, EyeOff } from 'lucide-react';
 
-const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole }) => {
+const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole, academies = [] }) => {
     const [formData, setFormData] = useState({
         name: '',
         email: '',
         password: '',
         role: 'player',
         sports: [],
+        academyId: '',
         academyName: '',
         phone: '',
         pincode: '',
@@ -25,11 +26,18 @@ const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole }) => {
     useEffect(() => {
         const defaultRole = currentUserRole === 'admin' ? 'referee' : 'player';
         if (user) {
+            const firstAssoc = user.associatedAcademies?.[0]?.academy;
+            const assocId = typeof firstAssoc === 'object' ? firstAssoc?._id : firstAssoc;
+            const matchedByTenant = !assocId && user.tenantId
+                ? academies.find(a => a.tenantId === user.tenantId)?._id
+                : '';
+
             setFormData({
                 name: user.name || '',
                 email: user.email || '',
                 role: user.role || defaultRole,
                 sports: user.sports || [],
+                academyId: assocId || matchedByTenant || '',
                 academyName: user.academyName || '',
                 phone: user.phone || '',
                 pincode: user.pincode || '',
@@ -45,6 +53,7 @@ const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole }) => {
                 password: '',
                 role: defaultRole,
                 sports: [],
+                academyId: '',
                 academyName: '',
                 phone: '',
                 pincode: '',
@@ -53,7 +62,7 @@ const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole }) => {
                 country: 'India'
             });
         }
-    }, [user, isOpen, currentUserRole]);
+    }, [user, isOpen, currentUserRole, academies]);
 
     if (!isOpen) return null;
 
@@ -68,185 +77,209 @@ const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="bg-surface border border-white/10 rounded-xl w-full max-w-md shadow-xl animate-scale-in">
-                <div className="flex items-center justify-between p-6 border-b border-white/5">
-                    <h2 className="text-xl font-bold text-white">
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
+        >
+            <div className="bg-surface border border-white/10 rounded-xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-scale-in">
+                {/* Fixed Header */}
+                <div className="flex items-center justify-between px-5 py-4 sm:px-6 border-b border-white/5 flex-shrink-0">
+                    <h2 className="text-lg sm:text-xl font-bold text-white">
                         {user ? 'Edit User' : (currentUserRole === 'admin' ? 'Add Referee' : 'Add New User')}
                     </h2>
-                    <button onClick={onClose} className="text-text-muted hover:text-white transition-colors">
-                        <X size={24} />
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="p-1 text-text-muted hover:text-white rounded-lg hover:bg-white/5 transition-colors"
+                    >
+                        <X size={22} />
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-6 space-y-4">
-                    {/* Size and other inputs remain same */}
-                    <div>
-                        <label className="block text-sm font-medium text-text-muted mb-1">Name</label>
-                        <input
-                            type="text"
-                            name="name"
-                            value={formData.name}
-                            onChange={handleChange}
-                            className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                            placeholder="Full Name"
-                            required
-                        />
-                    </div>
+                {/* Scrollable Form + Pinned Footer */}
+                <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+                    <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-4">
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">Name</label>
+                            <input
+                                type="text"
+                                name="name"
+                                value={formData.name}
+                                onChange={handleChange}
+                                className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                placeholder="Full Name"
+                                required
+                            />
+                        </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-text-muted mb-1">Email</label>
-                        <input
-                            type="email"
-                            name="email"
-                            value={formData.email}
-                            onChange={handleChange}
-                            className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                            placeholder="email@example.com"
-                            required
-                            disabled={!!user && currentUserRole !== 'owner'}
-                        />
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">Email</label>
+                            <input
+                                type="email"
+                                name="email"
+                                value={formData.email}
+                                onChange={handleChange}
+                                className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-60"
+                                placeholder="email@example.com"
+                                required
+                                disabled={!!user && currentUserRole !== 'owner'}
+                            />
+                        </div>
 
-                    </div>
-
-                    {/* Extended Fields for Admin/Owner Creation */}
-                    {(currentUserRole === 'owner' || formData.role === 'admin' || formData.role === 'owner') && (
-                        <>
+                        {/* Assign Exact Academy (Owner assigning Admin or Referee) */}
+                        {currentUserRole === 'owner' && (formData.role === 'admin' || formData.role === 'referee') && (
                             <div>
-                                <label className="block text-sm font-medium text-text-muted mb-1">Academy Name</label>
-                                <input
-                                    type="text"
-                                    name="academyName"
-                                    value={formData.academyName}
+                                <label className="block text-sm font-medium text-text-muted mb-1">Assigned Academy</label>
+                                <select
+                                    name="academyId"
+                                    value={formData.academyId}
                                     onChange={handleChange}
-                                    className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                                    placeholder="Academy Name"
-                                />
+                                    className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                >
+                                    <option value="">-- Unassigned --</option>
+                                    {academies.map((academy) => (
+                                        <option key={academy._id} value={academy._id}>
+                                            {academy.name}{academy.tenantId ? ` (${academy.tenantId})` : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                                <p className="text-xs text-text-muted mt-1">
+                                    Locks this {formData.role} to the selected academy&apos;s tenant ID.
+                                </p>
                             </div>
-                             <div>
-                                <label className="block text-sm font-medium text-text-muted mb-1">Phone Number</label>
-                                <input
-                                    type="tel"
-                                    name="phone"
-                                    value={formData.phone}
-                                    onChange={handleChange}
-                                    className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                                    placeholder="+91 9876543210"
-                                />
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
+                        )}
+
+                        {/* Extended Fields for Admin/Owner Creation */}
+                        {(currentUserRole === 'owner' || formData.role === 'admin' || formData.role === 'owner') && (
+                            <>
                                 <div>
-                                    <label className="block text-sm font-medium text-text-muted mb-1">Pincode</label>
+                                    <label className="block text-sm font-medium text-text-muted mb-1">Phone Number</label>
                                     <input
-                                        type="text"
-                                        name="pincode"
-                                        value={formData.pincode}
+                                        type="tel"
+                                        name="phone"
+                                        value={formData.phone}
                                         onChange={handleChange}
-                                        className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                                        placeholder="560001"
+                                        className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                        placeholder="+91 9876543210"
                                     />
                                 </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-text-muted mb-1">Country</label>
-                                    <select
-                                        name="country"
-                                        value={formData.country}
-                                        onChange={handleChange}
-                                        className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                                    >
-                                        <option value="">Select Country</option>
-                                        {countries.map(c => <option key={c} value={c}>{c}</option>)}
-                                    </select>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-text-muted mb-1">Pincode</label>
+                                        <input
+                                            type="text"
+                                            name="pincode"
+                                            value={formData.pincode}
+                                            onChange={handleChange}
+                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                            placeholder="560001"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-text-muted mb-1">Country</label>
+                                        <select
+                                            name="country"
+                                            value={formData.country}
+                                            onChange={handleChange}
+                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                        >
+                                            <option value="">Select Country</option>
+                                            {countries.map(c => <option key={c} value={c}>{c}</option>)}
+                                        </select>
+                                    </div>
                                 </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-text-muted mb-1">State</label>
-                                    <select
-                                        name="state"
-                                        value={formData.state}
-                                        onChange={handleChange}
-                                        className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                                    >
-                                        <option value="">Select State</option>
-                                        {states.map(s => <option key={s} value={s}>{s}</option>)}
-                                    </select>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-text-muted mb-1">State</label>
+                                        <select
+                                            name="state"
+                                            value={formData.state}
+                                            onChange={handleChange}
+                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                        >
+                                            <option value="">Select State</option>
+                                            {states.map(s => <option key={s} value={s}>{s}</option>)}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-sm font-medium text-text-muted mb-1">City</label>
+                                        <select
+                                            name="city"
+                                            value={formData.city}
+                                            onChange={handleChange}
+                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                        >
+                                            <option value="">Select City</option>
+                                            {cities.map(c => <option key={c} value={c}>{c}</option>)}
+                                        </select>
+                                    </div>
                                 </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-text-muted mb-1">City</label>
-                                    <select
-                                        name="city"
-                                        value={formData.city}
-                                        onChange={handleChange}
-                                        className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                                    >
-                                        <option value="">Select City</option>
-                                        {cities.map(c => <option key={c} value={c}>{c}</option>)}
-                                    </select>
-                                </div>
-                            </div>
-                        </>
-                    )}
+                            </>
+                        )}
 
-                    <div>
-                        <label className="block text-sm font-medium text-text-muted mb-1">
-                            {user ? 'New Password (leave blank to keep current)' : 'Password'}
-                        </label>
-                        <div className="relative">
-                            <input
-                                type={showPassword ? "text" : "password"}
-                                name="password"
-                                value={formData.password}
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">
+                                {user ? 'New Password (leave blank to keep current)' : 'Password'}
+                            </label>
+                            <div className="relative">
+                                <input
+                                    type={showPassword ? "text" : "password"}
+                                    name="password"
+                                    value={formData.password}
+                                    onChange={handleChange}
+                                    className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 pr-10 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                    placeholder={user ? "********" : "Enter password"}
+                                    required={!user}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword(!showPassword)}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-white"
+                                >
+                                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">Role</label>
+                            <select
+                                name="role"
+                                value={formData.role}
                                 onChange={handleChange}
-                                className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 pr-10 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                                placeholder={user ? "********" : "Enter password"}
-                                required={!user}
-                            />
-                            <button
-                                type="button"
-                                onClick={() => setShowPassword(!showPassword)}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-white"
+                                className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
                             >
-                                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                            </button>
+                                {/* Admin sees Referee first, and Player. Owner sees all. */}
+                                {currentUserRole === 'admin' ? (
+                                    <>
+                                        <option value="referee">Referee (Internal User)</option>
+                                    </>
+                                ) : (
+                                    <>
+                                        <option value="player">Player</option>
+                                        <option value="referee">Referee</option>
+                                        <option value="admin">Admin</option>
+                                        <option value="owner">Owner</option>
+                                    </>
+                                )}
+                            </select>
                         </div>
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-text-muted mb-1">Role</label>
-                        <select
-                            name="role"
-                            value={formData.role}
-                            onChange={handleChange}
-                            className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                        >
-                            {/* Admin sees Referee first, and Player. Owner sees all. */}
-                            {currentUserRole === 'admin' ? (
-                                <>
-                                    <option value="referee">Referee (Internal User)</option>
-                                </>
-                            ) : (
-                                <>
-                                    <option value="player">Player</option>
-                                    <option value="referee">Referee</option>
-                                    <option value="admin">Admin</option>
-                                    <option value="owner">Owner</option>
-                                </>
-                            )}
-                        </select>
-                    </div>
-
-                    <div className="flex justify-end gap-3 mt-6">
+                    {/* Pinned Footer - always visible */}
+                    <div className="flex items-center justify-end gap-3 px-5 py-4 sm:px-6 border-t border-white/10 bg-surface flex-shrink-0">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-4 py-2 text-text-muted hover:text-white transition-colors"
+                            className="px-4 py-2 text-sm text-text-muted hover:text-white rounded-lg hover:bg-white/5 transition-colors"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            className="px-4 py-2 bg-gradient-to-r from-primary to-secondary text-white rounded-lg font-medium hover:opacity-90 transition-opacity"
+                            className="px-5 py-2 text-sm bg-primary hover:bg-[#f0e300] text-[#171717] rounded-lg font-semibold transition-colors"
                         >
                             {user ? 'Save Changes' : 'Create User'}
                         </button>

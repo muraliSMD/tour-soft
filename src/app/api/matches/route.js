@@ -3,6 +3,8 @@ import connectDB from '@/lib/db';
 import Match from '@/models/Match';
 import Tournament from '@/models/Tournament';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, withTenantFilter, TenantError } from '@/lib/tenant';
+import Academy from '@/models/Academy';
 
 // Ensure models are registered
 import '@/models/Tournament';
@@ -38,39 +40,38 @@ export async function GET(req) {
         let matches;
         
         if (academyId) {
-             // ... (Logic remains same)
-             const tournaments = await Tournament.find({ academy: academyId }).select('_id');
-             const tournamentIds = tournaments.map(t => t._id);
-             matches = await Match.find({ tournament: { $in: tournamentIds } })
-                .populate('tournament', 'title game status')
-                .populate('referee', 'name')
-                .sort({ createdAt: -1 });
+             const academy = await Academy.findById(academyId).select('tenantId');
+             if (academy?.tenantId) {
+                 matches = await Match.find({ tenantId: academy.tenantId })
+                    .populate('tournament', 'title game status')
+                    .populate('referee', 'name')
+                    .sort({ createdAt: -1 });
+             } else {
+                 matches = [];
+             }
         } else if (user.role === 'owner') {
-             // ...
-             matches = await Match.find().populate('tournament referee', 'title name');
+             const tenantCtx = await resolveTenantContext(req, user, { required: false });
+             matches = await Match.find(withTenantFilter(tenantCtx.tenantId, {}))
+                .populate('tournament referee', 'title name');
         } else if (user.role === 'admin') {
-             // ...
-             const userTournaments = await Tournament.find({ user: user._id });
-             const tournamentIds = userTournaments.map(t => t._id);
-             matches = await Match.find({ tournament: { $in: tournamentIds } }).populate('tournament referee', 'title name');
+             const tenantCtx = await resolveTenantContext(req, user, { required: true });
+             matches = await Match.find({ tenantId: tenantCtx.tenantId })
+                .populate('tournament referee', 'title name');
         } else if (user.role === 'referee') {
-             // REFEREE IS SPECIAL: If logged in as referee, ONLY show assigned matches
-             // But what if a referee wants to view *other* matches as a spectator? 
-             // The UI likely has a "My Matches" tab vs "All Matches". This endpoint is generic.
-             // If the referee is viewing the "Live Scores" page of an academy, they should see ALL.
-             // Issue: Conflict between "My Dashboard" (filtered) and "Public View" (All).
-             // FIX: Only filter by referee ID if they are NOT querying a specific academy/tournament.
-             
-             matches = await Match.find({ referee: user._id }).populate('tournament', 'title');
+             const tenantCtx = await resolveTenantContext(req, user, { required: true });
+             matches = await Match.find({ tenantId: tenantCtx.tenantId, referee: user._id })
+                .populate('tournament', 'title');
         } else {
-             // Players (and Guests) see all matches
-             matches = await Match.find().populate('tournament referee', 'title name');
+             const tenantIdParam = searchParams.get('tenantId');
+             matches = await Match.find(withTenantFilter(tenantIdParam, {}))
+                .populate('tournament referee', 'title name');
         }
         
         return NextResponse.json(matches);
     } catch (error) {
         console.error('Error fetching matches:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: error.message === 'Not authorized, token failed' ? 401 : 500 });
+        const status = error instanceof TenantError ? error.status : (error.message === 'Not authorized, token failed' ? 401 : 500);
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
@@ -81,6 +82,8 @@ export async function POST(req) {
         requireAdmin(user);
         await connectDB();
 
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
+
         const body = await req.json();
         const { tournament, matchNumber, team1, team2, targetScore, group } = body;
 
@@ -88,18 +91,23 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Please provide all required fields' }, { status: 400 });
         }
 
+        const tournamentDoc = await Tournament.findById(tournament);
+        assertTenantAccess(tournamentDoc, tenantCtx);
+
         const match = await Match.create({
+            tenantId: tournamentDoc.tenantId,
             tournament,
             matchNumber,
             team1: { name: team1, score: 0 },
             team2: { name: team2, score: 0 },
             targetScore: targetScore || 20,
-            group: group || 'League' // Default or use provided
+            group: group || 'League'
         });
 
         return NextResponse.json(match, { status: 201 });
     } catch (error) {
         console.error('Error creating match:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

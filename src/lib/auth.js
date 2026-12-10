@@ -2,6 +2,18 @@ import jwt from 'jsonwebtoken';
 import User from '@/models/User';
 import connectDB from '@/lib/db';
 
+export const generateToken = (user) => {
+  return jwt.sign(
+    {
+      id: user._id,
+      role: user.role,
+      tenantId: user.tenantId || null
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '30d' }
+  );
+};
+
 export const protect = async (req) => {
   let token;
 

@@ -1,6 +1,16 @@
 const mongoose = require('mongoose');
 
 const memberSchema = mongoose.Schema({
+    tenantId: {
+        type: String,
+        required: [true, 'Tenant ID is required'],
+        index: true
+    },
+    academy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Academy',
+        required: false
+    },
     user: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
@@ -28,7 +38,7 @@ const memberSchema = mongoose.Schema({
     },
     batch: {
         type: String,
-        enum: ['morning', 'evening'],
+        enum: ['morning', 'evening_1', 'evening_2', 'special_training', 'evening'],
         required: true
     },
     category: {
@@ -54,5 +64,8 @@ const memberSchema = mongoose.Schema({
 }, {
     timestamps: true
 });
+
+memberSchema.index({ tenantId: 1, name: 1 });
+memberSchema.index({ tenantId: 1, batch: 1, status: 1 });
 
 module.exports = mongoose.models.Member || mongoose.model('Member', memberSchema);

@@ -10,6 +10,7 @@ import useTournamentStore from '@/store/useTournamentStore';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
 import api from '@/lib/axios';
+import PlayerDashboardPage from './player/page';
 
 import { useRouter } from 'next/navigation';
 
@@ -29,7 +30,6 @@ export default function DashboardPage() {
     useEffect(() => {
         if (user) {
             if (user.role === 'player' || user.role === 'user') {
-                router.replace('/dashboard/player');
                 return;
             }
             
@@ -43,7 +43,7 @@ export default function DashboardPage() {
     }, [getTournaments, getMatches, fetchAssignedMatches, user, router]);
 
     if (user?.role === 'player' || user?.role === 'user') {
-        return <Loader fullScreen text="Redirecting to Player Dashboard..." />;
+        return <PlayerDashboardPage />;
     }
 
     // Referee View Logic
@@ -143,14 +143,14 @@ export default function DashboardPage() {
     if (user?.role === 'owner' || user?.role === 'admin') {
         return (
             <div className="space-y-8">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                      <div>
                         <h1 className="text-xl sm:text-2xl font-bold text-white">{user.role === 'owner' ? 'Owner' : 'Admin'} Dashboard</h1>
-                        <p className="text-text-muted">Manage your Academies</p>
+                        <p className="text-sm text-text-muted">Manage your Academies</p>
                      </div>
                      {user.role === 'owner' && (
-                        <Link href="/dashboard/academies/create">
-                            <Button>+ Create New Academy</Button>
+                        <Link href="/dashboard/academies/create" className="w-full sm:w-auto">
+                            <Button className="w-full sm:w-auto justify-center">+ Create New Academy</Button>
                         </Link>
                      )}
                 </div>
@@ -233,22 +233,22 @@ export default function DashboardPage() {
             </div>
 
             {/* Quick Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <Card className="p-6">
-                    <div className="text-text-muted text-sm font-medium mb-1">Active Tournaments</div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+                <Card className="p-4 sm:p-6">
+                    <div className="text-text-muted text-xs sm:text-sm font-medium mb-1">Active Tournaments</div>
                     <div className="text-2xl sm:text-3xl font-bold text-white">{stats.activeTournaments}</div>
                 </Card>
-                <Card className="p-6">
-                    <div className="text-text-muted text-sm font-medium mb-1">Total Matches</div>
-                    <div className="text-3xl font-bold text-white">{stats.totalMatches}</div>
+                <Card className="p-4 sm:p-6">
+                    <div className="text-text-muted text-xs sm:text-sm font-medium mb-1">Total Matches</div>
+                    <div className="text-2xl sm:text-3xl font-bold text-white">{stats.totalMatches}</div>
                 </Card>
-                <Card className="p-6">
-                    <div className="text-text-muted text-sm font-medium mb-1">Recent Matches (7d)</div>
-                    <div className="text-3xl font-bold text-white">{stats.recentMatches}</div>
+                <Card className="p-4 sm:p-6">
+                    <div className="text-text-muted text-xs sm:text-sm font-medium mb-1">Recent Matches (7d)</div>
+                    <div className="text-2xl sm:text-3xl font-bold text-white">{stats.recentMatches}</div>
                 </Card>
-                <Card className="p-6">
-                    <div className="text-text-muted text-sm font-medium mb-1">Completed Matches</div>
-                    <div className="text-3xl font-bold text-white">{stats.completedMatches}</div>
+                <Card className="p-4 sm:p-6">
+                    <div className="text-text-muted text-xs sm:text-sm font-medium mb-1">Completed Matches</div>
+                    <div className="text-2xl sm:text-3xl font-bold text-white">{stats.completedMatches}</div>
                 </Card>
             </div>
 
@@ -265,7 +265,7 @@ export default function DashboardPage() {
                     <div className="grid gap-4">
                         {recentMatchesList.map((match) => (
                             <Card key={match._id} className="p-4">
-                                <div className="flex justify-between items-center">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div className="flex-1">
                                         <div className="flex items-center gap-4 mb-2">
                                             <span className="text-text-muted text-sm">Match #{match.matchNumber}</span>

@@ -5,6 +5,7 @@ import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
 import Button from '@/components/ui/Button';
 import useMemberStore from '@/store/useMemberStore';
+import { BATCH_OPTIONS, getBatchLabel, matchesBatch } from '@/lib/batches';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -19,37 +20,38 @@ export default function IndoorPlayersPage() {
     }, [fetchMembers]);
 
     const filteredMembers = members.filter(m => {
-        if (filterBatch !== 'all' && m.batch !== filterBatch) return false;
+        if (!matchesBatch(m.batch, filterBatch)) return false;
         if (filterType !== 'all' && m.type !== filterType) return false;
         return true;
     });
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-2xl font-bold text-white">Indoor Players</h2>
-                    <p className="text-text-muted">Manage academy members and players</p>
+                    <h2 className="text-xl sm:text-2xl font-bold text-white">Indoor Players</h2>
+                    <p className="text-sm text-text-muted">Manage academy members and players</p>
                 </div>
-                <div className="flex gap-2">
-                     <Link href="/dashboard/indoor-players/attendance">
-                        <Button variant="secondary">Attendance Tracker</Button>
+                <div className="flex flex-wrap gap-2">
+                     <Link href="/dashboard/indoor-players/attendance" className="flex-1 sm:flex-initial">
+                        <Button variant="secondary" size="sm" className="w-full justify-center">Attendance Tracker</Button>
                     </Link>
-                    <Link href="/dashboard/indoor-players/add">
-                        <Button>+ Add Member</Button>
+                    <Link href="/dashboard/indoor-players/add" className="flex-1 sm:flex-initial">
+                        <Button size="sm" className="w-full justify-center">+ Add Member</Button>
                     </Link>
                 </div>
             </div>
 
-            <Card className="p-4 flex gap-4">
+            <Card className="p-4 flex flex-col sm:flex-row gap-3 sm:gap-4">
                 <select 
                     value={filterBatch} 
                     onChange={(e) => setFilterBatch(e.target.value)}
                     className="bg-surface-highlight border border-white/10 rounded px-3 py-2 text-white"
                 >
                     <option value="all">All Batches</option>
-                    <option value="morning">Morning</option>
-                    <option value="evening">Evening</option>
+                    {BATCH_OPTIONS.map((b) => (
+                        <option key={b.value} value={b.value}>{b.label}</option>
+                    ))}
                 </select>
                  <select 
                     value={filterType} 
@@ -67,20 +69,20 @@ export default function IndoorPlayersPage() {
                 {!loading && filteredMembers.length === 0 && <p className="text-text-muted">No members found.</p>}
                 
                 {filteredMembers.map(member => (
-                    <Card key={member._id} className="p-4 flex justify-between items-center">
-                        <div>
-                            <h3 className="text-lg font-bold text-white">{member.name}</h3>
-                            <div className="flex gap-2 text-sm text-text-muted">
+                    <Card key={member._id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <h3 className="text-base sm:text-lg font-bold text-white truncate">{member.name}</h3>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-text-muted mt-0.5">
                                 <span className={`capitalize ${member.type === 'training' ? 'text-blue-400' : 'text-green-400'}`}>
                                     {member.type}
                                 </span>
                                 <span>•</span>
-                                <span className="capitalize">{member.batch} Batch</span>
+                                <span>{getBatchLabel(member.batch)}</span>
                                 <span>•</span>
                                 <span className="capitalize">{member.category}</span>
                             </div>
                         </div>
-                        <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-3 self-end sm:self-auto">
                              {/* Fee status indicator placeholder */}
                             <Link href={`/dashboard/indoor-players/${member._id}`}>
                                 <Button size="sm" variant="secondary">View Profile</Button>

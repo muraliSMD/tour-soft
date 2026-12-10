@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const tournamentSchema = mongoose.Schema({
+    tenantId: {
+        type: String,
+        required: [true, 'Tenant ID is required'],
+        index: true
+    },
     user: {
         type: mongoose.Schema.Types.ObjectId,
         required: true,
@@ -45,6 +50,9 @@ const tournamentSchema = mongoose.Schema({
 }, {
     timestamps: true
 });
+
+tournamentSchema.index({ tenantId: 1, status: 1 });
+tournamentSchema.index({ tenantId: 1, createdAt: -1 });
 
 // Force re-compilation of the model to ensure new fields (startDate, endDate) are picked up
 // This fixes the issue where Next.js caches the old schema

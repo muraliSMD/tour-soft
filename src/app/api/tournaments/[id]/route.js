@@ -4,6 +4,7 @@ import Tournament from '@/models/Tournament';
 import Match from '@/models/Match';
 import Registration from '@/models/Registration';
 import { protect } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import mongoose from 'mongoose';
 
 // Ensure models are registered
@@ -39,18 +40,12 @@ export async function PUT(req, { params }) {
         const user = await protect(req);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         
         let tournament = await Tournament.findById(id);
 
-        if (!tournament) {
-            return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
-        }
-
-        // Check ownership/permissions
-        if (tournament.user.toString() !== user.id && user.role !== 'owner') {
-             return NextResponse.json({ message: 'Not authorized to update this tournament' }, { status: 403 });
-        }
+        assertTenantAccess(tournament, tenantCtx);
 
         const body = await req.json();
         console.log('PUT Body:', body);
@@ -76,7 +71,8 @@ export async function PUT(req, { params }) {
         return NextResponse.json({ success: true, data: tournament });
     } catch (error) {
          console.error('Error updating tournament:', error);
-         return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+         const status = error instanceof TenantError ? error.status : 500;
+         return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
 
@@ -85,30 +81,22 @@ export async function DELETE(req, { params }) {
         const user = await protect(req);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         
         const tournament = await Tournament.findById(id);
 
-        if (!tournament) {
-            return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
-        }
-
-        // Check ownership/permissions
-        const isOwner = user.role === 'owner';
-        const isCreator = tournament.user && tournament.user.toString() === user.id;
-
-        if (!isOwner && !isCreator) {
-             return NextResponse.json({ message: 'Not authorized to delete this tournament' }, { status: 403 });
-        }
+        assertTenantAccess(tournament, tenantCtx);
 
         // Cascade Delete
-        await Match.deleteMany({ tournament: id });
-        await Registration.deleteMany({ tournament: id });
+        await Match.deleteMany({ tournament: id, tenantId: tournament.tenantId });
+        await Registration.deleteMany({ tournament: id, tenantId: tournament.tenantId });
         await tournament.deleteOne();
 
         return NextResponse.json({ message: 'Tournament deleted successfully' });
     } catch (error) {
         console.error('Error deleting tournament:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

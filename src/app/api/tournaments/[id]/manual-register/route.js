@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Registration from '@/models/Registration';
+import Tournament from '@/models/Tournament';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 export async function POST(req, { params }) {
     try {
@@ -9,7 +11,11 @@ export async function POST(req, { params }) {
         requireAdmin(user);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id: tournamentId } = await params;
+        const tournament = await Tournament.findById(tournamentId);
+        assertTenantAccess(tournament, tenantCtx);
+
         const body = await req.json();
         const { teamName, teamMembers, paymentAmount, city } = body;
 
@@ -18,6 +24,7 @@ export async function POST(req, { params }) {
         }
 
         const registration = await Registration.create({
+            tenantId: tournament.tenantId,
             tournament: tournamentId,
             // User is optional for manual entry
             teamName,
@@ -31,6 +38,7 @@ export async function POST(req, { params }) {
         return NextResponse.json(registration, { status: 201 });
     } catch (error) {
         console.error('Error creating manual registration:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

@@ -1,13 +1,14 @@
 import { create } from 'zustand';
 import api from '@/lib/axios';
 
-const useTournamentStore = create((set) => ({
+const useTournamentStore = create((set, get) => ({
     tournaments: [],
     activeTournament: null,
     isError: false,
     isSuccess: false,
     isLoading: false,
     message: '',
+    lastFetchedList: 0,
 
     createTournament: async (tournamentData) => {
         set({ isLoading: true, isError: false, message: '' });
@@ -25,23 +26,38 @@ const useTournamentStore = create((set) => ({
         }
     },
 
-    getTournaments: async () => {
-        set({ isLoading: true, isError: false });
+    getTournaments: async ({ force = false } = {}) => {
+        const state = get();
+        if (!force && state.tournaments.length > 0 && Date.now() - state.lastFetchedList < 30_000) {
+            return state.tournaments;
+        }
+        set({ isLoading: state.tournaments.length === 0, isError: false });
         try {
             const response = await api.get('/tournaments');
-            set({ tournaments: response.data, isLoading: false, isSuccess: true });
+            set({ tournaments: response.data, isLoading: false, isSuccess: true, lastFetchedList: Date.now() });
+            return response.data;
         } catch (error) {
             const message = error.response?.data?.message || error.message;
             set({ isError: true, message, isLoading: false });
         }
     },
 
-    getTournament: async (id) => {
-        set({ isLoading: true, isError: false });
+    getTournament: async (id, options = {}) => {
+        const { silent = false } = options;
+        const current = get().activeTournament;
+        const isDifferentTournament = !current || current._id !== id;
+
+        if (!silent && isDifferentTournament) {
+            set({ isLoading: true, isError: false, message: '' });
+        } else {
+            set({ isError: false, message: '' });
+        }
+
         try {
             const response = await api.get(`/tournaments/${id}`);
             const tournamentData = response.data.success ? response.data.data : response.data;
-            set({ activeTournament: tournamentData, isLoading: false, isSuccess: true });
+            set({ activeTournament: tournamentData, isLoading: false, isSuccess: true, isError: false });
+            return tournamentData;
         } catch (error) {
             const message = error.response?.data?.message || error.message;
             set({ isError: true, message, isLoading: false });

@@ -63,7 +63,7 @@ export default function DashboardLayout({ children }) {
                 />
 
                 {/* Page Content */}
-                <main className="flex-1 pt-24 pb-8 px-4 sm:px-6 lg:px-8">
+                <main className="flex-1 pt-20 sm:pt-24 pb-8 px-3 sm:px-6 lg:px-8 w-full max-w-full overflow-x-hidden">
                     <Breadcrumbs />
                     {children}
                 </main>

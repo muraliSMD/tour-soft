@@ -3,15 +3,30 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Settings, Users, ArrowLeft } from 'lucide-react';
-import { use } from 'react';
+import { use, useEffect } from 'react';
 
 import useAuthStore from '@/store/useAuthStore';
+import api from '@/lib/axios';
 
 export default function AcademyDashboardLayout({ children, params }) {
     const unwrappedParams = use(params);
     const { id } = unwrappedParams;
     const pathname = usePathname();
-    const { user } = useAuthStore();
+    const { user, setActiveTenant } = useAuthStore();
+
+    // Sync active tenant context when owner enters an academy workspace
+    useEffect(() => {
+        if (user?.role === 'owner' && id) {
+            api.get(`/academies/${id}`)
+                .then((res) => {
+                    const academyData = res.data?.data;
+                    if (academyData?.tenantId) {
+                        setActiveTenant(academyData.tenantId, academyData.slug || null);
+                    }
+                })
+                .catch(() => {});
+        }
+    }, [id, user?.role, setActiveTenant]);
 
     let tabs = [
         { name: 'Overview', href: `/dashboard/academies/${id}`, icon: Users },

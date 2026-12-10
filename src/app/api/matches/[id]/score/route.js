@@ -1,21 +1,22 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Match from '@/models/Match';
+import Tournament from '@/models/Tournament';
 import { protect } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 export async function PUT(req, { params }) {
     try {
         const user = await protect(req);
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         const body = await req.json();
         const { team } = body; // 'team1' or 'team2'
 
         const match = await Match.findById(id);
-        if (!match) {
-            return NextResponse.json({ message: 'Match not found' }, { status: 404 });
-        }
+        assertTenantAccess(match, tenantCtx);
 
         if (match.status === 'completed') {
             return NextResponse.json({ message: 'Cannot score a completed match' }, { status: 400 });
@@ -57,9 +58,19 @@ export async function PUT(req, { params }) {
         }
 
         await match.save();
+
+        // Auto-complete tournament when the Final match finishes
+        if (match.status === 'completed' && match.group === 'Final') {
+            await Tournament.updateOne(
+                { _id: match.tournament },
+                { $set: { status: 'Completed' } }
+            );
+        }
+
         return NextResponse.json(match);
     } catch (error) {
         console.error('Error updating score:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

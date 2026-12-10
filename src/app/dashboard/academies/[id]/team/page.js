@@ -4,6 +4,7 @@ import { useState, useEffect, use } from 'react';
 import { Loader2, Plus, Mail, Trash2 } from 'lucide-react';
 import api from '@/lib/axios';
 import useAuthStore from '@/store/useAuthStore';
+import Loader from '@/components/ui/Loader';
 
 export default function AcademyTeamPage({ params }) {
     const unwrappedParams = use(params);

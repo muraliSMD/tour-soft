@@ -32,23 +32,16 @@ export default function TournamentMatchesPage() {
                 getTournamentMatches(params.id);
                 
                 try {
-                    const { default: api } = await import('@/lib/axios');
-                    
-                    // Fetch Registrations (Teams)
-                    // Fetch Registrations (Teams)
-                    const regResponse = await api.get(`/tournaments/${params.id}/registrations`);
-                    // Extract unique team names or objects. Assuming registration has teamName.
-                    // Filter out rejected ones if needed, or pending. 
-                    // Let's assume accepted/approved registrations are valid teams.
-                    // But for manual match creation, maybe we want all? Let's show all or approved.
-                    // Let's show all for now or filter by status 'approved' if you prefer.
-                    // Based on requirements, just "participants".
-                    setRegisteredTeams(regResponse.data);
-
-                    // Fetch Referees
                     if (user?.role === 'owner' || user?.role === 'admin') {
+                        const { default: api } = await import('@/lib/axios');
+
+                        // Fetch Registrations (Teams) for manual match creation
+                        const regResponse = await api.get(`/tournaments/${params.id}/registrations`);
+                        setRegisteredTeams(Array.isArray(regResponse.data) ? regResponse.data : []);
+
+                        // Fetch Referees
                         const userResponse = await api.get('/users');
-                        const refs = userResponse.data.filter(u => u.role === 'referee');
+                        const refs = (Array.isArray(userResponse.data) ? userResponse.data : []).filter(u => u.role === 'referee');
                         setReferees(refs);
                     }
                 } catch (error) {
@@ -110,7 +103,7 @@ export default function TournamentMatchesPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <h2 className="text-2xl font-bold text-white">Matches</h2>
                     <p className="text-text-muted">Manage tournament matches</p>
@@ -134,7 +127,7 @@ export default function TournamentMatchesPage() {
                 <Card className="p-6">
                     <h3 className="text-lg font-semibold text-white mb-4">Create New Match</h3>
                     <form onSubmit={handleCreateMatch} className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-sm font-medium text-text-muted mb-1.5">Match Number</label>
                                 <input
@@ -167,7 +160,7 @@ export default function TournamentMatchesPage() {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-sm font-medium text-text-muted mb-1.5">Team 1</label>
                                 <select
@@ -269,10 +262,10 @@ export default function TournamentMatchesPage() {
                             </div>
                         </div>
                         
-                        <div className="flex justify-between items-center border-t border-white/5 pt-4">
-                            <div className="text-sm text-text-muted flex items-center gap-4">
-                                <div>
-                                    <span className="mr-2">Referee:</span>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/5 pt-4">
+                            <div className="text-xs sm:text-sm text-text-muted flex flex-wrap items-center gap-3 sm:gap-4">
+                                <div className="flex items-center gap-2">
+                                    <span>Referee:</span>
                                     {canManageMatches ? (
                                         <select
                                             value={match.referee?._id || ''}
@@ -290,9 +283,9 @@ export default function TournamentMatchesPage() {
                                         <span>{match.referee?.name || 'Not assigned'}</span>
                                     )}
                                 </div>
-                                <p>Target: {match.targetScore} points</p>
+                                <p>Target: {match.targetScore} pts</p>
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
                                 {canManageMatches && (
                                     <Button size="sm" variant="danger" onClick={() => handleDeleteClick(match._id)}>
                                         Delete

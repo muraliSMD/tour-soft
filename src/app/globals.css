@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0a0a0c;
-  --surface: #121216;
-  --surface-highlight: #1c1c22;
-  --primary: #6366f1;
-  --primary-glow: rgba(99, 102, 241, 0.4);
-  --secondary: #ec4899;
-  --secondary-glow: rgba(236, 72, 153, 0.4);
+  --background: #171717;
+  --surface: #202020;
+  --surface-highlight: #2a2a2a;
+  --primary: #fff21a;
+  --primary-glow: rgba(255, 242, 26, 0.35);
+  --secondary: #a66bff;
+  --secondary-glow: rgba(166, 107, 255, 0.35);
   --text-main: #ffffff;
-  --text-muted: #a1a1aa;
+  --text-muted: #a3a3a3;
   
   --font-sans: 'Inter', system-ui, sans-serif;
 }
@@ -36,12 +36,15 @@
   --animate-fade-in-down: fade-in-down 0.3s ease-out;
 }
 
+html,
 body {
   background-color: var(--background);
   color: var(--text-main);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 /* Custom Scrollbar */
@@ -56,7 +59,7 @@ body {
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--primary);
+  background: var(--secondary);
 }
 
 /* Utility classes */

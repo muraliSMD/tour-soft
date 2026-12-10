@@ -1,13 +1,18 @@
 const mongoose = require('mongoose');
 
 const attendanceSchema = mongoose.Schema({
+    tenantId: {
+        type: String,
+        required: [true, 'Tenant ID is required'],
+        index: true
+    },
     date: {
         type: Date,
         required: true
     },
     batch: {
         type: String,
-        enum: ['morning', 'evening'],
+        enum: ['morning', 'evening_1', 'evening_2', 'special_training', 'evening'],
         required: true
     },
     records: [{
@@ -18,7 +23,7 @@ const attendanceSchema = mongoose.Schema({
         },
         status: {
             type: String,
-            enum: ['present', 'absent', 'late'],
+            enum: ['present', 'absent'],
             default: 'absent'
         }
     }]
@@ -26,7 +31,7 @@ const attendanceSchema = mongoose.Schema({
     timestamps: true
 });
 
-// Ensure only one attendance record per batch per day
-attendanceSchema.index({ date: 1, batch: 1 }, { unique: true });
+// Ensure only one attendance record per tenant, per batch, per day
+attendanceSchema.index({ tenantId: 1, date: 1, batch: 1 }, { unique: true });
 
 module.exports = mongoose.models.Attendance || mongoose.model('Attendance', attendanceSchema);

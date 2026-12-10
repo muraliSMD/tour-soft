@@ -4,6 +4,7 @@ import Tournament from '@/models/Tournament';
 import Match from '@/models/Match';
 import Registration from '@/models/Registration';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 // Ensure models are registered
 import '@/models/Match';
@@ -15,14 +16,13 @@ export async function POST(req, { params }) {
         requireAdmin(user); // Enforce admin role
         await connectDB();
         
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
 
         const tournament = await Tournament.findById(id);
-        if (!tournament) {
-            return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
-        }
+        assertTenantAccess(tournament, tenantCtx);
 
-        const registrations = await Registration.find({ tournament: id, status: 'approved' });
+        const registrations = await Registration.find({ tournament: id, tenantId: tournament.tenantId, status: 'approved' });
         
         if (registrations.length < 2) {
              return NextResponse.json({ message: 'Need at least 2 participants to start tournament' }, { status: 400 });
@@ -143,6 +143,7 @@ export async function POST(req, { params }) {
                  for (let i = 0; i < poolParticipants.length; i++) {
                      for (let j = i + 1; j < poolParticipants.length; j++) {
                          matchesToCreate.push({
+                             tenantId: tournament.tenantId,
                              tournament: id,
                              matchNumber: matchNum++,
                              team1: { name: poolParticipants[i].teamName, score: 0 },
@@ -165,6 +166,7 @@ export async function POST(req, { params }) {
                     const team2 = participants[i+1];
 
                     matchesToCreate.push({
+                        tenantId: tournament.tenantId,
                         tournament: id,
                         matchNumber: matchNum++,
                         team1: { name: team1.teamName, score: 0 },
@@ -175,8 +177,19 @@ export async function POST(req, { params }) {
                         type: 'Knockout'
                     });
                 } else {
-                    console.log(`Participant ${participants[i].teamName} gets a bye (not implemented)`);
-                    // Ideally, create a bye match or auto-advance
+                    // Odd participant receives an automatic Round 1 BYE win
+                    matchesToCreate.push({
+                        tenantId: tournament.tenantId,
+                        tournament: id,
+                        matchNumber: matchNum++,
+                        team1: { name: participants[i].teamName, score: 21 },
+                        team2: { name: 'BYE', score: 0 },
+                        targetScore: 21,
+                        status: 'completed',
+                        winner: 'team1',
+                        round: 1,
+                        type: 'Knockout'
+                    });
                 }
             }
         }
@@ -191,6 +204,7 @@ export async function POST(req, { params }) {
 
     } catch (error) {
         console.error('Error generating bracket:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

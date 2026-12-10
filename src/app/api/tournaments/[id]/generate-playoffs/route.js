@@ -3,43 +3,135 @@ import connectDB from '@/lib/db';
 import Match from '@/models/Match';
 import Tournament from '@/models/Tournament';
 import { protect, requireAdmin } from '@/lib/auth';
+import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+
+function getKnockoutRoundLabel(teamCount, roundNumber) {
+    if (teamCount === 2) return 'Final';
+    if (teamCount <= 4) return 'Semi Final';
+    if (teamCount <= 8) return 'Quarter Final';
+    return `Round ${roundNumber}`;
+}
 
 export async function POST(req, { params }) {
     try {
         const user = await protect(req);
         requireAdmin(user);
         await connectDB();
-        
+
+        const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         const tournament = await Tournament.findById(id);
+        assertTenantAccess(tournament, tenantCtx);
 
-        if (!tournament) {
-            return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
+        const allMatches = await Match.find({ tournament: id }).sort({ round: 1, matchNumber: 1 });
+        if (allMatches.length === 0) {
+            return NextResponse.json({ message: 'No matches found. Start the tournament first.' }, { status: 400 });
         }
 
-        // CHECK PROGRESSION LEVEL
+        const hasLeagueMatches = allMatches.some(m => m.type === 'League');
+        const existingFinal = allMatches.find(m => m.group === 'Final');
 
-        // Check if Final exists (Round 3)
-        const existingFinal = await Match.findOne({ tournament: id, round: 3 });
         if (existingFinal) {
+            if (existingFinal.status === 'completed' && existingFinal.winner) {
+                if (tournament.status !== 'Completed') {
+                    tournament.status = 'Completed';
+                    await tournament.save();
+                }
+                const champion = existingFinal.winner === 'team1' ? existingFinal.team1.name : existingFinal.team2.name;
+                return NextResponse.json({ message: `Tournament completed! Champion: ${champion}`, champion });
+            }
             return NextResponse.json({ message: 'Final match already generated.' }, { status: 400 });
         }
 
-        // Check if Semi-Finals exist (Round 2)
-        const semiFinals = await Match.find({ tournament: id, round: 2 });
-        
-        if (semiFinals.length > 0) {
-            // ---> SEMI FINAL TO FINAL LOGIC
-            const completedSemis = semiFinals.filter(m => m.status === 'completed' && m.winner);
-            
-            if (completedSemis.length < 2) {
-                 return NextResponse.json({ message: 'Semi-Finals in progress. Please complete them first.' }, { status: 400 });
+        const maxMatchNumber = allMatches.reduce((max, m) => Math.max(max, m.matchNumber || 0), 0);
+        let nextMatchNum = maxMatchNumber + 1;
+
+        // ============================================================
+        // BRANCH 1: PURE KNOCKOUT PROGRESSION (Round N -> Round N+1)
+        // ============================================================
+        if (!hasLeagueMatches) {
+            const latestRound = allMatches.reduce((max, m) => Math.max(max, m.round || 1), 1);
+            const currentRoundMatches = allMatches.filter(m => (m.round || 1) === latestRound);
+
+            const incomplete = currentRoundMatches.filter(m => m.status !== 'completed' || !m.winner);
+            if (incomplete.length > 0) {
+                return NextResponse.json(
+                    { message: `${incomplete.length} match(es) in Round ${latestRound} are not completed yet.` },
+                    { status: 400 }
+                );
             }
 
-            // Create Final
-            const finalMatch = {
+            const winners = currentRoundMatches.map(m =>
+                m.winner === 'team1' ? m.team1.name : m.team2.name
+            );
+
+            if (winners.length < 2) {
+                tournament.status = 'Completed';
+                await tournament.save();
+                return NextResponse.json({
+                    message: `Tournament completed! Champion: ${winners[0]}`,
+                    champion: winners[0]
+                });
+            }
+
+            const nextRound = latestRound + 1;
+            const roundLabel = getKnockoutRoundLabel(winners.length, nextRound);
+            const nextMatches = [];
+
+            for (let i = 0; i < winners.length; i += 2) {
+                if (i + 1 < winners.length) {
+                    nextMatches.push({
+                        tenantId: tournament.tenantId,
+                        tournament: id,
+                        matchNumber: nextMatchNum++,
+                        team1: { name: winners[i], score: 0 },
+                        team2: { name: winners[i + 1], score: 0 },
+                        targetScore: 21,
+                        status: 'pending',
+                        round: nextRound,
+                        type: 'Knockout',
+                        group: roundLabel === 'Final' ? 'Final' : `${roundLabel}${winners.length > 2 ? ` ${Math.floor(i / 2) + 1}` : ''}`
+                    });
+                } else {
+                    // Auto-BYE for odd winner count
+                    nextMatches.push({
+                        tenantId: tournament.tenantId,
+                        tournament: id,
+                        matchNumber: nextMatchNum++,
+                        team1: { name: winners[i], score: 21 },
+                        team2: { name: 'BYE', score: 0 },
+                        targetScore: 21,
+                        status: 'completed',
+                        winner: 'team1',
+                        round: nextRound,
+                        type: 'Knockout',
+                        group: `${roundLabel} (BYE)`
+                    });
+                }
+            }
+
+            const created = await Match.insertMany(nextMatches);
+            return NextResponse.json({
+                message: `${roundLabel} generated successfully!`,
+                matches: created
+            });
+        }
+
+        // ============================================================
+        // BRANCH 2: LEAGUE -> SEMI-FINALS -> FINAL PROGRESSION
+        // ============================================================
+        const semiFinals = allMatches.filter(m => m.type === 'Knockout' && m.round === 2);
+
+        if (semiFinals.length > 0) {
+            const completedSemis = semiFinals.filter(m => m.status === 'completed' && m.winner);
+            if (completedSemis.length < 2) {
+                return NextResponse.json({ message: 'Semi-Finals in progress. Please complete them first.' }, { status: 400 });
+            }
+
+            const finalMatch = await Match.create({
+                tenantId: tournament.tenantId,
                 tournament: id,
-                matchNumber: semiFinals[semiFinals.length-1].matchNumber + 1,
+                matchNumber: nextMatchNum,
                 team1: { name: completedSemis[0].winner === 'team1' ? completedSemis[0].team1.name : completedSemis[0].team2.name, score: 0 },
                 team2: { name: completedSemis[1].winner === 'team1' ? completedSemis[1].team1.name : completedSemis[1].team2.name, score: 0 },
                 targetScore: 21,
@@ -47,140 +139,116 @@ export async function POST(req, { params }) {
                 round: 3,
                 type: 'Knockout',
                 group: 'Final'
-            };
+            });
 
-            await Match.create(finalMatch);
-            return NextResponse.json({ message: 'Final match generated', matches: [finalMatch] });
+            return NextResponse.json({ message: 'Final match generated!', matches: [finalMatch] });
         }
 
-        // ---> LEAGUE TO SEMI FINAL LOGIC (Existing)
-        const matches = await Match.find({ tournament: id, type: 'League', status: 'completed' });
+        // Group stage -> Playoffs
+        const leagueMatches = allMatches.filter(m => m.type === 'League');
+        const completedLeague = leagueMatches.filter(m => m.status === 'completed' && m.winner);
 
-        if (matches.length === 0) {
+        if (completedLeague.length === 0) {
             return NextResponse.json({ message: 'No completed league matches found. Cannot generate playoffs.' }, { status: 400 });
         }
 
-        // 2. Calculate Standings Per Group
+        // Calculate standings per group (points, wins, score differential)
         const groups = {};
-        
-        matches.forEach(match => {
-            const groupName = match.group;
+        completedLeague.forEach(match => {
+            const groupName = match.group || 'Group A';
             if (!groups[groupName]) groups[groupName] = {};
 
-            const processTeam = (teamName, isWinner) => {
+            const processTeam = (teamName, isWinner, scored, conceded) => {
                 if (!groups[groupName][teamName]) {
-                    groups[groupName][teamName] = { name: teamName, points: 0, won: 0, played: 0 };
+                    groups[groupName][teamName] = { name: teamName, points: 0, won: 0, played: 0, diff: 0 };
                 }
                 groups[groupName][teamName].played += 1;
+                groups[groupName][teamName].diff += (scored - conceded);
                 if (isWinner) {
                     groups[groupName][teamName].points += 2;
                     groups[groupName][teamName].won += 1;
                 }
             };
 
-            if (match.winner) {
-                processTeam(match.team1.name, match.winner === 'team1');
-                processTeam(match.team2.name, match.winner === 'team2');
-            }
+            processTeam(match.team1.name, match.winner === 'team1', match.team1.score, match.team2.score);
+            processTeam(match.team2.name, match.winner === 'team2', match.team2.score, match.team1.score);
         });
 
-        // Convert to sorted arrays
-        const poolStandings = {};
-        Object.keys(groups).forEach(groupName => {
-            poolStandings[groupName] = Object.values(groups[groupName]).sort((a, b) => b.points - a.points || b.won - a.won);
-        });
-
-        // 3. Select Qualifiers
+        const sortStandings = (a, b) => b.points - a.points || b.won - a.won || b.diff - a.diff;
         const poolWinners = [];
         const poolRunnersUp = [];
 
-        Object.keys(poolStandings).forEach(groupName => {
-            const standings = poolStandings[groupName];
+        Object.keys(groups).forEach(groupName => {
+            const standings = Object.values(groups[groupName]).sort(sortStandings);
             if (standings.length > 0) poolWinners.push({ ...standings[0], group: groupName });
             if (standings.length > 1) poolRunnersUp.push({ ...standings[1], group: groupName });
         });
 
-        // Determine who advances
-        // Target: 4 Semi-Finalists
-        let semiFinalists = [...poolWinners];
-
-        // If 3 pools -> 3 winners. Need 1 more.
-        if (semiFinalists.length === 3) {
-            // Find best runner up
-            poolRunnersUp.sort((a, b) => b.points - a.points || b.won - a.won);
-            if (poolRunnersUp.length > 0) {
-                semiFinalists.push(poolRunnersUp[0]);
+        // If 1 or 2 pools with < 4 total qualifiers, generate direct Final between top 2
+        let qualifiers = [...poolWinners];
+        if (qualifiers.length < 4 && poolRunnersUp.length > 0) {
+            poolRunnersUp.sort(sortStandings);
+            while (qualifiers.length < 4 && poolRunnersUp.length > 0) {
+                qualifiers.push(poolRunnersUp.shift());
             }
-        } else if (semiFinalists.length > 4) {
-             // If > 4 pools (e.g. 5 pools), take top 4 winners based on stats? 
-             // Or maybe Quarter finals needed. 
-             // User only specified "Semi final" for 3 pool scenario.
-             // For > 12 teams (4 pools) -> 4 winners -> Semis. OK.
-             // For 5 pools... tricky. Let's assume top 4 winners advance for now or error.
-             if (semiFinalists.length > 4) {
-                semiFinalists.sort((a, b) => b.points - a.points || b.won - a.won);
-                semiFinalists = semiFinalists.slice(0, 4);
-             }
         }
-        
-        // If still not 4, we might have an issue (e.g. only 2 pools -> Final directly?)
-        // Assuming 4 for now as per user requirement for "Semi Final"
-        
-        if (semiFinalists.length < 4) {
-             return NextResponse.json({ message: `Not enough teams to generate Semi-Finals (Found ${semiFinalists.length}). Need at least 4.` }, { status: 400 });
+        qualifiers.sort(sortStandings);
+
+        if (qualifiers.length < 2) {
+            return NextResponse.json({ message: 'Need at least 2 ranked teams to generate playoffs.' }, { status: 400 });
         }
 
-        // 4. Seed Teams (Rank 1 to 4)
-        semiFinalists.sort((a, b) => b.points - a.points || b.won - a.won);
-        
-        // Rank 1: semiFinalists[0]
-        // Rank 2: semiFinalists[1]
-        // Rank 3: semiFinalists[2]
-        // Rank 4: semiFinalists[3]
+        // Direct Final if only 2 or 3 teams qualified
+        if (qualifiers.length < 4) {
+            const finalMatch = await Match.create({
+                tenantId: tournament.tenantId,
+                tournament: id,
+                matchNumber: nextMatchNum,
+                team1: { name: qualifiers[0].name, score: 0 },
+                team2: { name: qualifiers[1].name, score: 0 },
+                targetScore: 21,
+                status: 'pending',
+                round: 3,
+                type: 'Knockout',
+                group: 'Final'
+            });
+            return NextResponse.json({ message: 'Final match generated!', matches: [finalMatch] });
+        }
 
-        // 5. Generate Matches
-        // User Rule: "Top 1 and Top 3 has to play" -> Seed 1 vs Seed 3
-        // User Rule: "Remaining two team has to play" -> Seed 2 vs Seed 4
-        
-        // Match A: 1 vs 3
-        // Match B: 2 vs 4
-        // Winners go to Final.
-        
-        // Find existing max match number
-        const lastMatch = await Match.findOne({ tournament: id }).sort({ matchNumber: -1 });
-        let nextMatchNum = lastMatch ? lastMatch.matchNumber + 1 : 1;
-
+        // Standard 4-team Semi-Finals (Seed 1 vs Seed 3, Seed 2 vs Seed 4)
+        const top4 = qualifiers.slice(0, 4);
         const sfMatches = [
             {
+                tenantId: tournament.tenantId,
                 tournament: id,
                 matchNumber: nextMatchNum++,
-                team1: { name: semiFinalists[0].name, score: 0 },
-                team2: { name: semiFinalists[2].name, score: 0 },
-                targetScore: 21, // Customisable?
+                team1: { name: top4[0].name, score: 0 },
+                team2: { name: top4[2].name, score: 0 },
+                targetScore: 21,
                 status: 'pending',
-                round: 2, // Semi Final
+                round: 2,
                 type: 'Knockout',
                 group: 'Semi Final 1'
             },
             {
+                tenantId: tournament.tenantId,
                 tournament: id,
                 matchNumber: nextMatchNum++,
-                team1: { name: semiFinalists[1].name, score: 0 },
-                team2: { name: semiFinalists[3].name, score: 0 },
+                team1: { name: top4[1].name, score: 0 },
+                team2: { name: top4[3].name, score: 0 },
                 targetScore: 21,
                 status: 'pending',
-                round: 2, // Semi Final
+                round: 2,
                 type: 'Knockout',
                 group: 'Semi Final 2'
             }
         ];
 
-        await Match.insertMany(sfMatches);
-
-        return NextResponse.json({ message: 'Semi-Finals generated', matches: sfMatches });
-
+        const created = await Match.insertMany(sfMatches);
+        return NextResponse.json({ message: 'Semi-Finals generated!', matches: created });
     } catch (error) {
         console.error('Error generating playoffs:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error instanceof TenantError ? error.status : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

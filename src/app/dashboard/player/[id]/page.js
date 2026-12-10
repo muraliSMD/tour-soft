@@ -92,8 +92,8 @@ export default function PlayerTournamentDetailsPage() {
 
             {/* My Team Status */}
             {myTeam && (
-                <Card className="p-6 bg-surface-highlight border-primary/20">
-                    <div className="flex justify-between items-center">
+                <Card className="p-4 sm:p-6 bg-surface-highlight border-primary/20">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
                             <h2 className="text-xl font-bold text-white">{myTeam.teamName}</h2>
                             <p className="text-sm text-text-muted">
@@ -127,22 +127,22 @@ export default function PlayerTournamentDetailsPage() {
                     <div className="grid gap-4">
                         {myMatches.map(match => (
                             <Card key={match._id} className="p-4 border border-white/5">
-                                <div className="flex justify-between items-center">
-                                    <div className="flex-1 text-center">
-                                        <div className={`font-bold text-lg ${match.team1.name === myTeam?.teamName ? 'text-primary' : 'text-white'}`}>
+                                <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                                    <div className="flex-1 text-center w-full">
+                                        <div className={`font-bold text-base sm:text-lg truncate ${match.team1.name === myTeam?.teamName ? 'text-primary' : 'text-white'}`}>
                                             {match.team1.name}
                                         </div>
-                                        <div className="text-2xl font-mono text-white/50">{match.team1.score}</div>
+                                        <div className="text-xl sm:text-2xl font-mono text-white/50">{match.team1.score}</div>
                                     </div>
-                                    <div className="px-4 text-center">
-                                        <div className="text-xs text-text-muted uppercase mb-1">{match.status}</div>
-                                        <div className="text-sm font-bold text-white/30">VS</div>
+                                    <div className="px-4 text-center py-1 border-y sm:border-y-0 border-white/5 w-full sm:w-auto">
+                                        <div className="text-xs text-text-muted uppercase mb-0.5">{match.status}</div>
+                                        <div className="text-xs sm:text-sm font-bold text-white/30">VS</div>
                                     </div>
-                                    <div className="flex-1 text-center">
-                                        <div className={`font-bold text-lg ${match.team2.name === myTeam?.teamName ? 'text-primary' : 'text-white'}`}>
+                                    <div className="flex-1 text-center w-full">
+                                        <div className={`font-bold text-base sm:text-lg truncate ${match.team2.name === myTeam?.teamName ? 'text-primary' : 'text-white'}`}>
                                             {match.team2.name}
                                         </div>
-                                        <div className="text-2xl font-mono text-white/50">{match.team2.score}</div>
+                                        <div className="text-xl sm:text-2xl font-mono text-white/50">{match.team2.score}</div>
                                     </div>
                                 </div>
                                 {match.winner && (
