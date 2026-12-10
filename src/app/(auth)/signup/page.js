@@ -54,8 +54,8 @@ export default function SignupPage() {
   return (
     <Card className="p-8 backdrop-blur-xl bg-surface/80 border-white/10 shadow-2xl">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold text-white">Create an account</h1>
-        <p className="text-text-muted mt-2">Start organizing your tournaments today</p>
+        <h1 className="text-2xl font-bold text-white">Create an Player Account</h1>
+        <p className="text-text-muted mt-2">Start seeing upcoming tournamnets and players list </p>
       </div>
 
       {(isError || passwordError) && (

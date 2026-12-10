@@ -73,9 +73,33 @@ export async function PUT(request, { params }) {
     }
 
     const reqBody = await request.json();
-    delete reqBody.tenantId; // Never allow tenantId modification
-    delete reqBody.owner;
-    academy = await Academy.findByIdAndUpdate(id, reqBody, {
+
+    // Explicit field allowlist — prevents mass assignment of tenantId, owner, isVerified, or subscription
+    const allowedFields = [
+        'name',
+        'description',
+        'logo',
+        'bannerImage',
+        'gallery',
+        'contactEmail',
+        'contactPhone',
+        'website',
+        'location',
+        'socialLinks',
+        'sports'
+    ];
+    const safeUpdate = {};
+    for (const field of allowedFields) {
+        if (reqBody[field] !== undefined) {
+            // Skip empty optional email/website strings so Mongoose regex validators don't reject blank optional fields
+            if ((field === 'website' || field === 'contactEmail') && reqBody[field] === '') {
+                continue;
+            }
+            safeUpdate[field] = reqBody[field];
+        }
+    }
+
+    academy = await Academy.findByIdAndUpdate(id, { $set: safeUpdate }, {
       new: true,
       runValidators: true
     });
@@ -105,11 +129,11 @@ export async function DELETE(request, { params }) {
       return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
     }
 
-    // Check ownership ONLY for deletion
-    const isOwner = academy.owner.toString() === user.id;
+    // Strict check: ONLY Platform Owner can delete an academy (Academy Admins cannot delete)
+    const isOwner = user.role === 'owner' && academy.owner.toString() === user.id;
     
     if (!isOwner) {
-        return NextResponse.json({ success: false, error: 'Only the Academy Owner can delete this academy' }, { status: 403 });
+        return NextResponse.json({ success: false, error: 'Only the Platform Owner can delete an academy' }, { status: 403 });
     }
 
     await Academy.findByIdAndDelete(id);

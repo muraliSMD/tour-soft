@@ -1,46 +1,91 @@
+import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import Button from "@/components/ui/Button";
+import HeroSlider from "@/components/HeroSlider";
+import FaqSection from "@/components/FaqSection";
 import Card from "@/components/ui/Card";
+import Button from "@/components/ui/Button";
+import { Zap, Flame, Trophy, Newspaper, BookOpen, ArrowRight } from "lucide-react";
 
 export default function Home() {
   return (
     <div className="min-h-screen bg-background text-text-main font-sans selection:bg-primary/30">
       <Navbar />
 
-      {/* Hero Section */}
-      <section className="relative pt-32 pb-20 lg:pt-48 lg:pb-32 overflow-hidden">
-        {/* Background Gradients */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[500px] bg-primary/20 rounded-full blur-[100px] -z-10 opacity-50" />
-        <div className="absolute bottom-0 right-0 w-[800px] h-[600px] bg-secondary/10 rounded-full blur-[120px] -z-10 opacity-30" />
+      {/* Badminton Hero Slider */}
+      <HeroSlider />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-sm font-medium text-primary mb-8 animate-fade-in-up">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
-            </span>
-            v1.0 Now Live
-          </div>
-          
-          <h1 className="text-3xl sm:text-5xl md:text-7xl font-extrabold tracking-tight text-white mb-6 leading-tight">
-            The Future of <br className="hidden md:block" />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-purple-500 to-secondary">
-              Tournament Management
-            </span>
-          </h1>
-          
-          <p className="max-w-2xl mx-auto text-lg sm:text-xl text-text-muted mb-10 leading-relaxed px-4">
-            Powering esports and traditional sports with a professional-grade platform. 
-            Create, manage, and broadcast your tournaments with ease.
-          </p>
-          
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Button size="lg" className="w-full sm:w-auto">Start Hosting Free</Button>
-            <Button size="lg" variant="secondary" className="w-full sm:w-auto">View Demo</Button>
-          </div>
+      {/* Why Badminton? Player Attraction & Quick Rules Teaser */}
+      <section className="py-20 px-4 sm:px-6 lg:px-8 border-b border-white/10">
+        <div className="max-w-7xl mx-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="lg:col-span-6 space-y-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/15 border border-primary/35 text-primary text-xs font-semibold uppercase tracking-wider">
+                <Zap className="w-3.5 h-3.5" />
+                The World&apos;s Fastest Racket Sport
+              </div>
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight">
+                Built for Speed, Reflexes &amp;{' '}
+                <span className="text-primary">Competitive Thrill</span>
+              </h2>
+              <p className="text-text-muted text-base sm:text-lg leading-relaxed">
+                With smashes clocking up to 565 km/h and non-stop rallies burning over 500 kcal per hour,
+                badminton challenges every muscle and sharpens split-second decision-making. Explore official
+                BWF rules or catch live global badminton headlines.
+              </p>
 
-          {/* Stats / Trust items could go here */}
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <Link href="/badminton" className="w-full sm:w-auto">
+                  <Button size="md" className="w-full sm:w-auto">
+                    <BookOpen className="w-4 h-4 mr-2" />
+                    Badminton Rules &amp; Guide
+                    <ArrowRight className="w-4 h-4 ml-2" />
+                  </Button>
+                </Link>
+                <Link href="/news" className="w-full sm:w-auto">
+                  <Button variant="secondary" size="md" className="w-full sm:w-auto">
+                    <Newspaper className="w-4 h-4 mr-2" />
+                    Live Badminton News
+                  </Button>
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Card className="p-5 border-primary/25">
+                <Zap className="w-6 h-6 text-primary mb-3" />
+                <div className="text-2xl font-extrabold text-primary mb-1">565 km/h</div>
+                <div className="text-sm font-semibold text-white mb-1">Record Smash Speed</div>
+                <p className="text-xs text-text-muted leading-relaxed">
+                  Faster than any other racket sport, rewarding crisp timing and explosive footwork.
+                </p>
+              </Card>
+              <Card className="p-5 border-secondary/30">
+                <Flame className="w-6 h-6 text-secondary mb-3" />
+                <div className="text-2xl font-extrabold text-secondary mb-1">500+ kcal/hr</div>
+                <div className="text-sm font-semibold text-white mb-1">Total Body Fitness</div>
+                <p className="text-xs text-text-muted leading-relaxed">
+                  High-intensity rallies build stamina, agility, balance, and cardiovascular endurance.
+                </p>
+              </Card>
+              <Card className="p-5 border-secondary/30">
+                <Trophy className="w-6 h-6 text-secondary mb-3" />
+                <div className="text-2xl font-extrabold text-white mb-1">21 Points</div>
+                <div className="text-sm font-semibold text-white mb-1">Official BWF Scoring</div>
+                <p className="text-xs text-text-muted leading-relaxed">
+                  Best of 3 games using rally-point scoring with 2-point deuce at 20-all and a 30-point cap.
+                </p>
+              </Card>
+              <Card className="p-5 border-primary/25">
+                <Newspaper className="w-6 h-6 text-primary mb-3" />
+                <div className="text-2xl font-extrabold text-primary mb-1">Live Feed</div>
+                <div className="text-sm font-semibold text-white mb-1">BWF &amp; India Headlines</div>
+                <p className="text-xs text-text-muted leading-relaxed">
+                  Follow live tournaments, player milestones, and pro training tips updated automatically.
+                </p>
+              </Card>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -93,6 +138,9 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* Standard FAQ Section */}
+      <FaqSection showMoreLink={true} />
 
       <Footer />
     </div>

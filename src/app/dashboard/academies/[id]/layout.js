@@ -19,9 +19,9 @@ export default function AcademyDashboardLayout({ children, params }) {
         if (user?.role === 'owner' && id) {
             api.get(`/academies/${id}`)
                 .then((res) => {
-                    const tenantId = res.data?.data?.tenantId;
-                    if (tenantId) {
-                        setActiveTenant(tenantId);
+                    const academyData = res.data?.data;
+                    if (academyData?.tenantId) {
+                        setActiveTenant(academyData.tenantId, academyData.slug || null);
                     }
                 })
                 .catch(() => {});

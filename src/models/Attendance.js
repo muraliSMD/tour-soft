@@ -12,7 +12,7 @@ const attendanceSchema = mongoose.Schema({
     },
     batch: {
         type: String,
-        enum: ['morning', 'evening'],
+        enum: ['morning', 'evening_1', 'evening_2', 'special_training', 'evening'],
         required: true
     },
     records: [{
@@ -23,7 +23,7 @@ const attendanceSchema = mongoose.Schema({
         },
         status: {
             type: String,
-            enum: ['present', 'absent', 'late'],
+            enum: ['present', 'absent'],
             default: 'absent'
         }
     }]

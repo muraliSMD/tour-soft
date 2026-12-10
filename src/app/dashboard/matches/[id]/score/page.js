@@ -87,14 +87,14 @@ export default function MatchScoringPage() {
                             <p className="text-xs sm:text-sm text-text-muted">Target</p>
                             <p className="text-xl sm:text-2xl font-bold text-white">{activeMatch.targetScore}</p>
                         </div>
-                        {canScore && !isMatchCompleted && activeMatch.scoreHistory?.length > 0 && (
+                        {canScore && activeMatch.scoreHistory?.length > 0 && (
                             <Button 
                                 variant="danger" 
                                 size="sm" 
                                 onClick={handleUndo}
                                 className="sm:mt-4"
                             >
-                                ↶ Undo
+                                ↶ Undo Last Point
                             </Button>
                         )}
                     </div>

@@ -19,14 +19,25 @@ export async function GET(req, { params }) {
         const tournament = await Tournament.findById(tournamentId);
         assertTenantAccess(tournament, tenantCtx);
 
-        const registrations = await Registration.find({ tournament: tournamentId, tenantId: tournament.tenantId })
+        const regFilter = { tournament: tournamentId };
+        if (tournament.tenantId) {
+            regFilter.tenantId = tournament.tenantId;
+        }
+
+        const registrations = await Registration.find(regFilter)
             .populate('user', 'name email')
             .sort('-createdAt');
             
         return NextResponse.json(registrations);
     } catch (error) {
         console.error('Error fetching tournament registrations:', error);
-        const status = error instanceof TenantError ? error.status : 500;
+        const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
         return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

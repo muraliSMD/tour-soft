@@ -279,7 +279,7 @@ const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole, academies =
                         </button>
                         <button
                             type="submit"
-                            className="px-5 py-2 text-sm bg-gradient-to-r from-primary to-secondary text-white rounded-lg font-medium hover:opacity-90 transition-opacity"
+                            className="px-5 py-2 text-sm bg-primary hover:bg-[#f0e300] text-[#171717] rounded-lg font-semibold transition-colors"
                         >
                             {user ? 'Save Changes' : 'Create User'}
                         </button>

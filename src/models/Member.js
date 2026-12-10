@@ -38,7 +38,7 @@ const memberSchema = mongoose.Schema({
     },
     batch: {
         type: String,
-        enum: ['morning', 'evening'],
+        enum: ['morning', 'evening_1', 'evening_2', 'special_training', 'evening'],
         required: true
     },
     category: {

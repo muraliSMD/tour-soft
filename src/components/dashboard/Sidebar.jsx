@@ -4,10 +4,12 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import useAuthStore from '@/store/useAuthStore';
+import { dashboardPath } from '@/lib/routes';
 
 const Sidebar = ({ isOpen }) => {
     const router = useRouter();
-    const { logout, user } = useAuthStore();
+    const { logout, user, activeTenantSlug } = useAuthStore();
+    const to = (subpath = '') => dashboardPath(subpath, user, activeTenantSlug);
 
     const handleLogout = () => {
         logout();
@@ -56,7 +58,7 @@ const Sidebar = ({ isOpen }) => {
             <div className={`flex items-center h-16 px-6 border-b border-white/5 ${isOpen ? 'justify-start' : 'justify-center'}`}>
                 <Link href="/" className="flex items-center gap-2">
                     <div className="w-8 h-8 flex-shrink-0 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                        <span className="text-white font-bold text-xl">T</span>
+                        <span className="text-[#171717] font-extrabold text-xl">T</span>
                     </div>
                     {isOpen && <span className="font-bold text-xl tracking-tight text-white animate-fade-in">TorSoft</span>}
                 </Link>
@@ -66,7 +68,7 @@ const Sidebar = ({ isOpen }) => {
                 
                 {/* Dashboard / Overview - Visible to Admin/Owner/Referee */}
                 {user && user.role !== 'player' && user.role !== 'user' && (
-                    <Link href="/dashboard" className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                    <Link href={to('')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                         <GridIcon />
                         {isOpen && <span className="font-medium whitespace-nowrap">Overview</span>}
                     </Link>
@@ -75,7 +77,7 @@ const Sidebar = ({ isOpen }) => {
                 {/* Owner/Admin Management Links */}
                 {user && (user.role === 'owner' || user.role === 'admin') && (
                     <>
-                        <Link href="/dashboard/academies" className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                        <Link href={to('/academies')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                             <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                             </svg>
@@ -84,24 +86,38 @@ const Sidebar = ({ isOpen }) => {
                         
                         {/* Only show Tournaments link for Admins or Referees, Owners go through Academy */}
                         
-                        <Link href="/dashboard/tournaments" className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                        <Link href={to('/tournaments')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                             <TrophyIcon />
                             {isOpen && <span className="font-medium whitespace-nowrap">Tournaments</span>}
                         </Link>
 
-                        <Link href="/dashboard/teams" className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                        <Link href={to('/community-tournaments')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                            </svg>
+                            {isOpen && <span className="font-medium whitespace-nowrap">Partner Tournaments</span>}
+                        </Link>
+
+                        <Link href={to('/teams')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                             <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
                             </svg>
                             {isOpen && <span className="font-medium whitespace-nowrap">Teams</span>}
                         </Link>
 
-                        <Link href="/dashboard/indoor-players" className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                        <Link href={to('/indoor-players')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                             <UsersIcon />
                             {isOpen && <span className="font-medium whitespace-nowrap">Indoor Players</span>}
                         </Link>
+
+                        <Link href={to('/player/directory')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                            {isOpen && <span className="font-medium whitespace-nowrap">Players Directory</span>}
+                        </Link>
                         
-                        <Link href="/dashboard/attendance/reports" className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                        <Link href={to('/attendance/reports')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                             <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                             </svg>
@@ -109,19 +125,28 @@ const Sidebar = ({ isOpen }) => {
                         </Link>
                         
                          {/* Hidden 'Users' link for Owner if they should manage Admins inside Academy, keeping it for now but at bottom */}
-                         <Link href="/dashboard/users" className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                         <Link href={to('/users')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                             <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
                             </svg>
                             {isOpen && <span className="font-medium whitespace-nowrap">All Users</span>}
                         </Link>
+
+                        {user.role === 'owner' && (
+                            <Link href={to('/demo-requests')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                                <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                </svg>
+                                {isOpen && <span className="font-medium whitespace-nowrap">Demo Requests</span>}
+                            </Link>
+                        )}
                     </>
                 )}
 
                 {/* Referee Specific Links */}
                 {user?.role === 'referee' && (
                     <Link
-                        href="/dashboard/referee/matches"
+                        href={to('/referee/matches')}
                         className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
                     >
                         <TrophyIcon />
@@ -131,15 +156,41 @@ const Sidebar = ({ isOpen }) => {
 
                 {/* Player Specific Links */}
                 {(user?.role === 'user' || user?.role === 'player') && (
-                    <Link
-                        href="/dashboard/player"
-                        className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
-                    >
-                        <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                        </svg>
-                        {isOpen && <span className="font-medium whitespace-nowrap">My Tournaments</span>}
-                    </Link>
+                    <>
+                        <Link
+                            href={to('')}
+                            className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
+                        >
+                            <GridIcon />
+                            {isOpen && <span className="font-medium whitespace-nowrap">Player Dashboard</span>}
+                        </Link>
+
+                        <Link
+                            href={to('/player/tournaments')}
+                            className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
+                        >
+                            <TrophyIcon />
+                            {isOpen && <span className="font-medium whitespace-nowrap">Explore Tournaments</span>}
+                        </Link>
+
+                        <Link
+                            href={to('/directory')}
+                            className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
+                        >
+                            <UsersIcon />
+                            {isOpen && <span className="font-medium whitespace-nowrap">Players Directory</span>}
+                        </Link>
+
+                        <Link
+                            href={to('/profile')}
+                            className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
+                        >
+                            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                            {isOpen && <span className="font-medium whitespace-nowrap">My Profile</span>}
+                        </Link>
+                    </>
                 )}
             </div>
 
@@ -151,7 +202,7 @@ const Sidebar = ({ isOpen }) => {
                     <LogoutIcon />
                     {isOpen && <span className="font-medium whitespace-nowrap">Logout</span>}
                 </button>
-                <Link href="/dashboard/settings" className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                <Link href={to('/settings')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                     <SettingsIcon />
                     {isOpen && <span className="font-medium whitespace-nowrap">Settings</span>}
                 </Link>

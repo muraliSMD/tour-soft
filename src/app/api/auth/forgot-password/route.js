@@ -3,10 +3,14 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
+import { checkRateLimit } from '@/lib/rateLimit';
 
 // POST /api/auth/forgot-password - Request a short-lived password reset token
 export async function POST(req) {
     try {
+        const rateLimited = checkRateLimit(req, { key: 'auth-forgot', limit: 5, windowMs: 15 * 60 * 1000 });
+        if (rateLimited) return rateLimited;
+
         await connectDB();
         const { email } = await req.json();
 
@@ -42,6 +46,9 @@ export async function POST(req) {
 // PUT /api/auth/forgot-password - Complete password reset using token
 export async function PUT(req) {
     try {
+        const rateLimited = checkRateLimit(req, { key: 'auth-reset', limit: 5, windowMs: 15 * 60 * 1000 });
+        if (rateLimited) return rateLimited;
+
         await connectDB();
         const { token, newPassword } = await req.json();
 

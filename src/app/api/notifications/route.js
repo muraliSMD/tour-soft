@@ -3,7 +3,9 @@ import connectDB from '@/lib/db';
 import Registration from '@/models/Registration';
 import Match from '@/models/Match';
 import Member from '@/models/Member';
-import '@/models/Tournament';
+import DemoRequest from '@/models/DemoRequest';
+import Tournament from '@/models/Tournament';
+import '@/models/Academy';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
 
@@ -17,6 +19,24 @@ export async function GET(req) {
 
         if (user.role === 'owner' || user.role === 'admin') {
             const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
+
+            // 0. New Demo Requests (Platform Owner only)
+            if (user.role === 'owner') {
+                const newDemos = await DemoRequest.find({ status: 'new' })
+                    .sort({ createdAt: -1 })
+                    .limit(5);
+
+                for (const d of newDemos) {
+                    notifications.push({
+                        id: `demo-${d._id}`,
+                        type: 'demo',
+                        title: `New ${d.plan} Demo Request`,
+                        message: `${d.name} (${d.academyName}, ${d.city}) requested a demo`,
+                        href: '/dashboard/demo-requests',
+                        createdAt: d.createdAt
+                    });
+                }
+            }
 
             // 1. Pending tournament registrations
             const pendingRegs = await Registration.find(
@@ -75,6 +95,34 @@ export async function GET(req) {
                     message: `${m.name} has a pending fee for ${currentMonth}`,
                     href: `/dashboard/indoor-players/${m._id}`,
                     createdAt: new Date()
+                });
+            }
+
+            // 4. Cross-academy new tournaments (so other academies get notified and can share registration links)
+            const otherAcademyFilter = {
+                status: { $in: ['Draft', 'Active'] },
+                ...(tenantCtx.tenantId ? { tenantId: { $ne: tenantCtx.tenantId } } : {})
+            };
+
+            const partnerTournaments = await Tournament.find(otherAcademyFilter)
+                .populate('academy', 'name')
+                .sort({ createdAt: -1 })
+                .limit(5)
+                .lean();
+
+            for (const t of partnerTournaments) {
+                const hostName = t.academy?.name || 'Partner Academy';
+                notifications.push({
+                    id: `partner-tour-${t._id}`,
+                    type: 'community_tournament',
+                    title: `New Tournament by ${hostName}`,
+                    message: `${t.title} (${t.game}${t.event ? ` · ${t.event}` : ''}) — Share registration link with your players`,
+                    href: '/dashboard/community-tournaments',
+                    sharePath: `/register/${t._id}`,
+                    tournamentTitle: t.title,
+                    academyName: hostName,
+                    startDate: t.startDate,
+                    createdAt: t.createdAt
                 });
             }
         } else if (user.role === 'referee') {

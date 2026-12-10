@@ -12,10 +12,10 @@ const Button = ({
 
   const variants = {
     primary:
-      "bg-primary hover:bg-indigo-500 text-white shadow-[0_0_15px_rgba(99,102,241,0.5)] hover:shadow-[0_0_25px_rgba(99,102,241,0.6)] border border-transparent",
+      "bg-primary hover:bg-[#f0e300] text-[#171717] font-semibold shadow-[0_0_15px_rgba(255,242,26,0.35)] hover:shadow-[0_0_24px_rgba(255,242,26,0.5)] border border-transparent",
     secondary:
-      "bg-surface-highlight hover:bg-zinc-800 text-white border border-zinc-700 hover:border-zinc-600",
-    ghost: "text-text-muted hover:text-white hover:bg-surface-highlight/50",
+      "bg-surface-highlight hover:bg-[#323232] text-white border border-secondary/30 hover:border-secondary/60",
+    ghost: "text-text-muted hover:text-white hover:bg-surface-highlight/60",
     danger:
       "bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-900/20",
   };

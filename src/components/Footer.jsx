@@ -9,7 +9,7 @@ const Footer = () => {
                     <div className="col-span-1 md:col-span-1">
                         <Link href="/" className="flex items-center gap-2 mb-4">
                             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                                <span className="text-white font-bold text-xl">T</span>
+                                <span className="text-[#171717] font-extrabold text-xl">T</span>
                             </div>
                             <span className="font-bold text-xl tracking-tight text-white">TorSoft</span>
                         </Link>
@@ -30,6 +30,8 @@ const Footer = () => {
                     <div>
                         <h3 className="font-semibold text-white mb-4">Explore</h3>
                         <ul className="space-y-2">
+                            <li><Link href="/badminton" className="text-text-muted hover:text-primary text-sm transition-colors">Badminton &amp; Rules</Link></li>
+                            <li><Link href="/news" className="text-text-muted hover:text-primary text-sm transition-colors">Badminton News</Link></li>
                             <li><Link href="/academies" className="text-text-muted hover:text-primary text-sm transition-colors">Academies</Link></li>
                             <li><Link href="/about" className="text-text-muted hover:text-primary text-sm transition-colors">About Us</Link></li>
                             <li><Link href="/signup" className="text-text-muted hover:text-primary text-sm transition-colors">Get Started</Link></li>

@@ -12,7 +12,7 @@ export default function AuthLayout({ children }) {
                 <div className="text-center mb-8">
                     <Link href="/" className="inline-flex items-center gap-2">
                         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                            <span className="text-white font-bold text-2xl">T</span>
+                            <span className="text-[#171717] font-extrabold text-2xl">T</span>
                         </div>
                         <span className="font-bold text-2xl tracking-tight text-white">TorSoft</span>
                     </Link>

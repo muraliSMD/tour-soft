@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useMemberStore from '@/store/useMemberStore';
+import { BATCH_OPTIONS } from '@/lib/batches';
 import { useRouter } from 'next/navigation';
 
 export default function AddMemberPage() {
@@ -91,8 +92,9 @@ export default function AddMemberPage() {
                                 value={formData.batch}
                                 onChange={e => setFormData({...formData, batch: e.target.value})}
                              >
-                                <option value="morning">Morning</option>
-                                <option value="evening">Evening</option>
+                                {BATCH_OPTIONS.map((b) => (
+                                    <option key={b.value} value={b.value}>{b.label}</option>
+                                ))}
                              </select>
                         </div>
                         <div>

@@ -5,12 +5,15 @@ import { useParams } from 'next/navigation';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
+import { ShareRegistrationButton } from '@/components/tournament/ShareRegistrationWidget';
 import useRegistrationStore from '@/store/useRegistrationStore';
+import useTournamentStore from '@/store/useTournamentStore';
 import useAuthStore from '@/store/useAuthStore';
 
 export default function RegistrationsManagementPage() {
     const params = useParams();
     const { user } = useAuthStore();
+    const { activeTournament } = useTournamentStore();
     const { 
         registrations, 
         getTournamentRegistrations, 
@@ -154,24 +157,13 @@ export default function RegistrationsManagementPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-2xl font-bold text-white mb-2">Teams</h2>
-                    <p className="text-text-muted">Manage tournament teams and registrations</p>
+                    <h2 className="text-xl sm:text-2xl font-bold text-white mb-1">Teams</h2>
+                    <p className="text-sm text-text-muted">Manage tournament teams and registrations</p>
                 </div>
-                <div className="flex gap-3">
-                    <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        onClick={() => {
-                            const url = `${window.location.origin}/register/${params.id}`;
-                            navigator.clipboard.writeText(url);
-                            alert("Registration link copied to clipboard: " + url);
-                        }}
-                    >
-                        Share Link
-                    </Button>
-                    <Button variant="secondary" size="sm">Export CSV</Button>
+                <div className="flex flex-wrap gap-2">
+                    <ShareRegistrationButton tournamentId={params.id} tournament={activeTournament} />
                     {canManage && (
                         <Button size="sm" onClick={() => setIsAddModalOpen(true)}>+ Add Team</Button>
                     )}
@@ -341,7 +333,7 @@ export default function RegistrationsManagementPage() {
                             </div>
 
                             {/* Payment Info */}
-                            <div className="flex justify-between items-center p-4 bg-surface-highlight rounded-lg">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-surface-highlight rounded-lg">
                                 <div>
                                     <p className="text-sm text-text-muted">Registration Fee</p>
                                     <p className="text-2xl font-bold text-primary">₹{reg.paymentAmount}</p>
@@ -353,21 +345,21 @@ export default function RegistrationsManagementPage() {
                                     )}
                                 </div>
                                 {canManage && reg.paymentStatus === 'pending' && reg.status === 'approved' && (
-                                    <div className="flex gap-2 items-end flex-col">
+                                    <div className="flex gap-2 sm:items-end flex-col w-full sm:w-auto">
                                         <input
                                             type="text"
                                             placeholder="Payment notes (optional)"
                                             value={paymentNotes[reg._id] || ''}
                                             onChange={(e) => setPaymentNotes({ ...paymentNotes, [reg._id]: e.target.value })}
-                                            className="bg-surface border border-white/10 rounded px-3 py-1.5 text-white text-sm"
+                                            className="w-full sm:w-56 bg-surface border border-white/10 rounded px-3 py-1.5 text-white text-sm"
                                         />
-                                        <Button size="sm" onClick={() => handleMarkPaid(reg._id)}>
+                                        <Button size="sm" onClick={() => handleMarkPaid(reg._id)} className="w-full sm:w-auto justify-center">
                                             Mark as Paid (Manual)
                                         </Button>
                                     </div>
                                 )}
                                 {reg.paymentStatus === 'completed' && (
-                                    <div className="text-right">
+                                    <div className="sm:text-right">
                                         <p className="text-green-500 text-sm font-medium">✓ Payment Received</p>
                                         {reg.paidAt && (
                                             <p className="text-xs text-text-muted">

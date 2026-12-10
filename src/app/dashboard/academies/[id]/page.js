@@ -83,7 +83,7 @@ export default function AcademyOverviewPage({ params }) {
              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                 {user?.role === 'owner' && (
                     <>
-                        <Link href={`/dashboard/tournaments/create?academy=${academy._id}`} className="bg-primary hover:bg-primary/90 text-white p-4 rounded-xl flex items-center justify-center gap-2 font-medium transition">
+                        <Link href={`/dashboard/tournaments/create?academy=${academy._id}`} className="bg-primary hover:bg-[#f0e300] text-[#171717] p-4 rounded-xl flex items-center justify-center gap-2 font-semibold transition">
                             <Trophy className="w-5 h-5" /> Create Tournament
                         </Link>
                         <Link href={`/dashboard/academies/${id}/team`} className="bg-surface hover:bg-surface-highlight border border-white/5 text-white p-4 rounded-xl flex items-center justify-center gap-2 font-medium transition">

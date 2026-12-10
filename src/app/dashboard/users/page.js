@@ -1,43 +1,37 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import useAuthStore from '@/store/useAuthStore'; // Adjust path if needed
-import UserModal from '@/components/dashboard/UserModal'; // Adjust path
-import api from '@/lib/axios'; // Adjust path
-import Card from '@/components/ui/Card'; // Custom Card Component
-import Button from '@/components/ui/Button'; // Custom Button Component
+import useAuthStore from '@/store/useAuthStore';
+import useUserStore from '@/store/useUserStore';
+import useAcademyStore from '@/store/useAcademyStore';
+import UserModal from '@/components/dashboard/UserModal';
+import Card from '@/components/ui/Card';
+import Button from '@/components/ui/Button';
 import { Plus, Edit2, Trash2, Search, Eye, EyeOff } from 'lucide-react';
 
 const UsersPage = () => {
     const { user: currentUser } = useAuthStore();
-    const [users, setUsers] = useState([]);
-    const [academies, setAcademies] = useState([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const {
+        users,
+        isLoading,
+        error,
+        fetchUsers,
+        createUser,
+        updateUser,
+        toggleUserStatus,
+        deleteUser
+    } = useUserStore();
+    const { academies, fetchAcademies } = useAcademyStore();
     const [searchTerm, setSearchTerm] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedUser, setSelectedUser] = useState(null);
-    const [error, setError] = useState('');
 
     useEffect(() => {
-        fetchUsers();
+        fetchUsers().catch(() => {});
         if (currentUser?.role === 'owner') {
-            api.get('/academies')
-                .then((res) => setAcademies(res.data?.data || []))
-                .catch((err) => console.error("Failed to fetch academies", err));
+            fetchAcademies().catch(() => {});
         }
-    }, [currentUser?.role]);
-
-    const fetchUsers = async () => {
-        try {
-            const response = await api.get('/users');
-            setUsers(response.data);
-            setIsLoading(false);
-        } catch (err) {
-            console.error("Failed to fetch users", err);
-            setError(err.response?.data?.message || "Failed to load users");
-            setIsLoading(false);
-        }
-    };
+    }, [currentUser?.role, fetchUsers, fetchAcademies]);
 
     const handleSearch = (e) => {
         setSearchTerm(e.target.value);
@@ -92,8 +86,7 @@ const UsersPage = () => {
     const confirmDelete = async () => {
         if (!deleteId) return;
         try {
-            await api.delete(`/users/${deleteId}`);
-            setUsers(users.filter(u => u._id !== deleteId));
+            await deleteUser(deleteId);
             setDeleteId(null);
         } catch (err) {
             alert(err.response?.data?.message || 'Failed to delete user');
@@ -101,11 +94,8 @@ const UsersPage = () => {
     };
 
     const toggleStatus = async (user) => {
-        const newStatus = user.isActive === false ? true : false;
         try {
-            await api.put(`/users/${user._id}`, { isActive: newStatus });
-            // Optimistic update
-            setUsers(users.map(u => u._id === user._id ? { ...u, isActive: newStatus } : u));
+            await toggleUserStatus(user);
         } catch (error) {
             console.error("Failed to update status", error);
             alert("Failed to update user status");
@@ -115,13 +105,9 @@ const UsersPage = () => {
     const handleSaveUser = async (userData) => {
         try {
             if (selectedUser) {
-                // Edit
-                const response = await api.put(`/users/${selectedUser._id}`, userData);
-                setUsers(users.map(u => u._id === selectedUser._id ? response.data : u));
+                await updateUser(selectedUser._id, userData);
             } else {
-                // Add
-                const response = await api.post('/users', userData);
-                setUsers([...users, response.data]);
+                await createUser(userData);
             }
             setIsModalOpen(false);
         } catch (err) {
@@ -141,7 +127,7 @@ const UsersPage = () => {
                 
                 <button 
                     onClick={handleAddUser}
-                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-primary to-secondary rounded-lg text-white text-sm font-medium hover:opacity-90 transition-opacity flex-shrink-0"
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 bg-primary hover:bg-[#f0e300] rounded-lg text-[#171717] text-sm font-semibold transition-colors flex-shrink-0"
                 >
                     <Plus size={18} />
                     {currentUser?.role === 'admin' ? 'Add Internal User' : 'Add New User'}

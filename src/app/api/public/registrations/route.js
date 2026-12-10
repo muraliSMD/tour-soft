@@ -4,6 +4,7 @@ import connectDB from '@/lib/db';
 import Registration from '@/models/Registration';
 import Tournament from '@/models/Tournament';
 import User from '@/models/User';
+import PlayerProfile from '@/models/PlayerProfile';
 
 // POST /api/public/registrations
 export async function POST(req) {
@@ -33,15 +34,22 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
         }
 
-        if (tournament.status !== 'Draft' && tournament.status !== 'Open') {
-             // Depending on rules, maybe allow late registration? For now restrict.
-             // Actually 'Draft' implies not started. 'Open' implies registration open. 
-             // Let's assume Draft/Open/published allows registration.
-             // If completed, no.
+        if (tournament.status === 'Completed') {
+            return NextResponse.json({ message: 'This tournament has already ended and registration is closed.' }, { status: 400 });
         }
 
-        // Check if team name exists in this tournament? 
-        // Optional unique check
+        // Enforce tournament capacity
+        if (tournament.maxParticipants) {
+            const currentCount = await Registration.countDocuments({
+                tournament: tournamentId,
+                status: { $ne: 'rejected' }
+            });
+            if (currentCount >= tournament.maxParticipants) {
+                return NextResponse.json({ message: 'This tournament is full. No spots remaining.' }, { status: 400 });
+            }
+        }
+
+        // Check if team name exists in this tournament
         const existingTeam = await Registration.findOne({ tournament: tournamentId, teamName: teamName });
         if (existingTeam) {
             return NextResponse.json({ message: 'Team name already registered' }, { status: 400 });
@@ -58,6 +66,34 @@ export async function POST(req) {
             status: 'pending', 
             user: userId
         });
+
+        // Sync lead player into dedicated `players` collection so they appear in Players Directory
+        try {
+            const lead = teamMembers[0];
+            if (lead?.name) {
+                const leadEmail = (email || lead.email)?.toLowerCase();
+                const existingProfile = await PlayerProfile.findOne({
+                    $or: [
+                        ...(userId ? [{ user: userId }] : []),
+                        ...(leadEmail ? [{ email: leadEmail }] : [])
+                    ]
+                });
+                if (!existingProfile) {
+                    await PlayerProfile.create({
+                        user: userId || undefined,
+                        academy: tournament.academy || null,
+                        tenantId: tournament.tenantId || null,
+                        name: lead.name,
+                        email: leadEmail || undefined,
+                        phone: phone || lead.phone || '',
+                        city: city || '',
+                        sports: tournament.game ? [tournament.game] : ['Badminton']
+                    });
+                }
+            }
+        } catch (syncErr) {
+            console.warn('PlayerProfile sync skipped:', syncErr.message);
+        }
 
         return NextResponse.json(registration, { status: 201 });
     } catch (error) {

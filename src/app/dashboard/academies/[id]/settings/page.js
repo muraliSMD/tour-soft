@@ -29,11 +29,11 @@ function ImageUploader({ label, value, onChange, onRemove }) {
             if (res.data.success) {
                 onChange(res.data.url);
             } else {
-                alert('Upload failed');
+                alert(res.data.error || 'Upload failed');
             }
         } catch (err) {
             console.error(err);
-            alert('Upload failed');
+            alert(err.response?.data?.error || 'Upload failed');
         } finally {
             setUploading(false);
         }
@@ -49,7 +49,7 @@ function ImageUploader({ label, value, onChange, onRemove }) {
                         <button 
                             type="button"
                             onClick={onRemove}
-                            className="absolute -top-2 -right-2 bg-red-500 text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="absolute -top-2 -right-2 bg-red-500 text-white p-1 rounded-full opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
                         >
                             <Trash2 className="w-3 h-3" />
                         </button>
@@ -68,7 +68,7 @@ function ImageUploader({ label, value, onChange, onRemove }) {
                           file:mr-4 file:py-2 file:px-4
                           file:rounded-full file:border-0
                           file:text-sm file:font-semibold
-                          file:bg-primary file:text-white
+                          file:bg-primary file:text-[#171717]
                           hover:file:bg-primary/90
                           w-full sm:max-w-xs
                         "
@@ -219,12 +219,17 @@ export default function AcademySettingsPage({ params }) {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-text-muted mb-1">Description</label>
+                            <div className="flex items-center justify-between mb-1">
+                                <label className="block text-sm font-medium text-text-muted">Academy Bio / Description</label>
+                                <span className="text-xs text-text-muted">{formData.description.length} / 1000</span>
+                            </div>
                             <textarea
                                 name="description"
-                                rows="3"
+                                rows="4"
+                                maxLength={1000}
                                 value={formData.description}
                                 onChange={handleChange}
+                                placeholder="Write a short bio about your academy, coaching philosophy, courts, and facilities..."
                                 className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
                             ></textarea>
                         </div>
@@ -259,7 +264,7 @@ export default function AcademySettingsPage({ params }) {
                                         <button 
                                             type="button"
                                             onClick={() => setFormData(prev => ({ ...prev, gallery: prev.gallery.filter((_, i) => i !== index) }))}
-                                            className="absolute top-2 right-2 bg-red-500 text-white p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                                            className="absolute top-2 right-2 bg-red-500 text-white p-1.5 rounded-lg opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
                                         >
                                             <Trash2 className="w-4 h-4" />
                                         </button>
@@ -286,7 +291,7 @@ export default function AcademySettingsPage({ params }) {
                                                 }
                                             } catch (err) {
                                                 console.error(err);
-                                                alert('Upload failed');
+                                                alert(err.response?.data?.error || 'Upload failed');
                                             }
                                         }}
                                     />
@@ -402,7 +407,7 @@ export default function AcademySettingsPage({ params }) {
                                         }}
                                         className={`px-4 py-2 rounded-lg border transition-all ${
                                             formData.sports.includes(sport)
-                                                ? 'bg-primary border-primary text-white shadow-lg shadow-primary/20'
+                                                ? 'bg-primary border-primary text-[#171717] font-semibold shadow-lg shadow-primary/20'
                                                 : 'bg-background border-white/10 text-text-muted hover:border-white/20'
                                         }`}
                                     >

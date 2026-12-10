@@ -22,7 +22,7 @@ export default function PricingPage() {
     },
     {
       name: 'Pro',
-      price: '₹1,999',
+      price: '₹3,999',
       period: '/month',
       description: 'For growing academies and professional organizers.',
       features: [
@@ -35,21 +35,6 @@ export default function PricingPage() {
       cta: 'Start Free Trial',
       variant: 'primary',
       popular: true
-    },
-    {
-      name: 'Enterprise',
-      price: 'Custom',
-      period: '',
-      description: 'Tailored solutions for large organizations.',
-      features: [
-        'Custom Domain & Branding',
-        'Dedicated Server',
-        'API Access',
-        'SLA Support',
-        'On-premise Deployment'
-      ],
-      cta: 'Contact Sales',
-      variant: 'secondary'
     }
   ];
 
@@ -58,25 +43,25 @@ export default function PricingPage() {
       <Navbar />
       <div className="pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         <Breadcrumbs />
-        <div className="text-center mb-16">
-          <h1 className="text-4xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary mb-4">
+        <div className="text-center mb-12 sm:mb-16">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary mb-4">
             Simple, Transparent Pricing
           </h1>
-          <p className="text-xl text-text-muted max-w-2xl mx-auto">
-            Choose the plan that's right for your sports organization.
+          <p className="text-base sm:text-xl text-text-muted max-w-2xl mx-auto">
+            Choose the plan that&apos;s right for your sports organization.
           </p>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 max-w-4xl mx-auto">
           {plans.map((plan, index) => (
             <div 
                 key={index} 
-                className={`relative bg-surface border rounded-2xl p-8 flex flex-col ${
+                className={`relative bg-surface border rounded-2xl p-6 sm:p-8 flex flex-col ${
                     plan.popular ? 'border-primary ring-1 ring-primary/50' : 'border-white/5'
                 }`}
             >
                 {plan.popular && (
-                    <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-primary text-white px-4 py-1 rounded-full text-sm font-bold shadow-lg shadow-primary/25">
+                    <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-primary text-[#171717] px-4 py-1 rounded-full text-sm font-bold shadow-lg shadow-primary/25">
                         Most Popular
                     </div>
                 )}
@@ -100,7 +85,7 @@ export default function PricingPage() {
                     ))}
                 </ul>
 
-                <Link href="/signup" className="block">
+                <Link href={`/contact?plan=${encodeURIComponent(plan.name)}`} className="block">
                     <Button variant={plan.variant} className="w-full">{plan.cta}</Button>
                 </Link>
             </div>

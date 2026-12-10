@@ -9,13 +9,14 @@ import Input from '@/components/ui/Input';
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
 import useAuthStore from '@/store/useAuthStore';
+import { getDashboardBase } from '@/lib/routes';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, isLoading, isError, isSuccess, message, user } = useAuthStore();
+  const { login, isLoading, isError, isSuccess, message, user, activeTenantSlug } = useAuthStore();
   
-  // Get redirect URL from query params
-  const [redirectUrl, setRedirectUrl] = useState('/dashboard');
+  // Get redirect URL from query params (null means compute slug-based dashboard URL)
+  const [redirectUrl, setRedirectUrl] = useState(null);
 
   useEffect(() => {
       // Client-side only
@@ -37,11 +38,12 @@ export default function LoginPage() {
   const { email, password } = formData;
 
   useEffect(() => {
-      // If already logged in, redirect
+      // If already logged in, redirect to branded slug dashboard URL
       if (user || isSuccess) {
-          router.push(redirectUrl); 
+          const target = redirectUrl || getDashboardBase(user, activeTenantSlug);
+          router.push(target); 
       }
-  }, [user, isSuccess, router, redirectUrl]);
+  }, [user, isSuccess, router, redirectUrl, activeTenantSlug]);
 
   const onChange = (e) => {
       setFormData((prevState) => ({

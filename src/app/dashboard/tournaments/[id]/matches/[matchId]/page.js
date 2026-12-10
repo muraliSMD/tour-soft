@@ -19,7 +19,7 @@ export default function MatchDetailsPage() {
         }
     }, [params.matchId, getMatch]);
 
-    if (isLoading || !activeMatch) {
+    if (!activeMatch || activeMatch._id !== params.matchId) {
         return <div className="text-white text-center py-10">Loading match details...</div>;
     }
 

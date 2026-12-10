@@ -18,7 +18,7 @@ export async function POST(req, { params }) {
         const body = await req.json();
         const { teamName, teamMembers, paymentAmount } = body;
 
-        if (!teamName || !teamMembers || !paymentAmount) {
+        if (!teamName || !teamMembers || paymentAmount === undefined || paymentAmount === null) {
             return NextResponse.json({ message: 'Please provide all required fields' }, { status: 400 });
         }
 

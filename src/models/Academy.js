@@ -88,6 +88,35 @@ const academySchema = mongoose.Schema({
     isVerified: {
         type: Boolean,
         default: false
+    },
+    // Server-managed subscription state (never editable via public/admin PUT /api/academies/[id])
+    subscription: {
+        plan: {
+            type: String,
+            enum: ['Basic', 'Pro'],
+            default: 'Basic'
+        },
+        status: {
+            type: String,
+            enum: ['trial', 'active', 'past_due', 'expired', 'cancelled'],
+            default: 'trial'
+        },
+        trialEndsAt: {
+            type: Date,
+            default: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+        },
+        currentPeriodEnd: {
+            type: Date,
+            default: null
+        },
+        provider: {
+            type: String,
+            enum: ['none', 'razorpay', 'stripe'],
+            default: 'none'
+        },
+        providerCustomerId: { type: String, default: null },
+        providerSubscriptionId: { type: String, default: null },
+        lastPaymentId: { type: String, default: null }
     }
 }, {
     timestamps: true,

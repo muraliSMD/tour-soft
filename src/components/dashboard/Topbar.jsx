@@ -5,41 +5,33 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import useAuthStore from '@/store/useAuthStore';
-import api from '@/lib/axios';
+import useAcademyStore from '@/store/useAcademyStore';
 
 const Topbar = ({ isSidebarOpen, toggleSidebar }) => {
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [isNotifOpen, setIsNotifOpen] = useState(false);
-    const [notifications, setNotifications] = useState([]);
-    const [academies, setAcademies] = useState([]);
+    const [copiedNotifId, setCopiedNotifId] = useState(null);
     const dropdownRef = useRef(null);
     const notifRef = useRef(null);
     const router = useRouter();
     const { user, logout, activeTenantId, setActiveTenant } = useAuthStore();
+    const { academies, notifications, fetchAcademies, fetchNotifications } = useAcademyStore();
 
-    // Fetch academies for Platform Owner tenant switcher & live notifications
+    // Fetch academies & notifications via cached Zustand store (deduplicated across components)
     useEffect(() => {
         if (!user) return;
-
         if (user.role === 'owner') {
-            api.get('/academies')
-                .then((res) => {
-                    const list = res.data?.data || [];
-                    setAcademies(list);
-                })
-                .catch((err) => console.error('Failed to load academies for tenant switcher', err));
+            fetchAcademies().catch((err) => console.error('Failed to load academies', err));
         }
-
-        api.get('/notifications')
-            .then((res) => setNotifications(res.data?.data || []))
-            .catch(() => setNotifications([]));
-    }, [user, activeTenantId]);
+        fetchNotifications();
+    }, [user, activeTenantId, fetchAcademies, fetchNotifications]);
 
     const handleTenantSwitch = (e) => {
         const nextTenantId = e.target.value || null;
-        setActiveTenant(nextTenantId);
-        // Reload current view so all tenant-scoped stores re-fetch with new X-Tenant-Id
-        window.location.reload();
+        const selectedAcademy = academies.find(a => a.tenantId === nextTenantId);
+        const nextSlug = selectedAcademy?.slug || 'platform';
+        setActiveTenant(nextTenantId, nextSlug);
+        window.location.href = `/${nextSlug}/dashboard`;
     };
 
     // Close dropdowns when clicking outside
@@ -133,7 +125,7 @@ const Topbar = ({ isSidebarOpen, toggleSidebar }) => {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                         </svg>
                         {notifications.length > 0 && (
-                            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center">
+                            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-primary text-[#171717] text-[10px] font-bold flex items-center justify-center">
                                 {notifications.length > 9 ? '9+' : notifications.length}
                             </span>
                         )}
@@ -147,17 +139,50 @@ const Topbar = ({ isSidebarOpen, toggleSidebar }) => {
                             </div>
                             <div className="max-h-80 overflow-y-auto divide-y divide-white/5">
                                 {notifications.length > 0 ? (
-                                    notifications.map((n) => (
-                                        <Link
-                                            key={n.id}
-                                            href={n.href}
-                                            onClick={() => setIsNotifOpen(false)}
-                                            className="block px-4 py-3 hover:bg-white/5 transition-colors"
-                                        >
-                                            <p className="text-xs font-semibold text-primary">{n.title}</p>
-                                            <p className="text-xs text-white/90 mt-0.5 line-clamp-2">{n.message}</p>
-                                        </Link>
-                                    ))
+                                    notifications.map((n) => {
+                                        const shareUrl = n.sharePath && typeof window !== 'undefined'
+                                            ? `${window.location.origin}${n.sharePath}`
+                                            : '';
+                                        const shareText = n.type === 'community_tournament'
+                                            ? `Register for ${n.tournamentTitle} hosted by ${n.academyName}! Sign up here: ${shareUrl}`
+                                            : '';
+
+                                        return (
+                                            <div key={n.id} className="px-4 py-3 hover:bg-white/5 transition-colors">
+                                                <Link
+                                                    href={n.href}
+                                                    onClick={() => setIsNotifOpen(false)}
+                                                    className="block"
+                                                >
+                                                    <p className="text-xs font-semibold text-primary">{n.title}</p>
+                                                    <p className="text-xs text-white/90 mt-0.5 line-clamp-2">{n.message}</p>
+                                                </Link>
+                                                {n.type === 'community_tournament' && shareUrl && (
+                                                    <div className="flex items-center gap-2 mt-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                navigator.clipboard?.writeText(shareUrl);
+                                                                setCopiedNotifId(n.id);
+                                                                setTimeout(() => setCopiedNotifId(null), 2000);
+                                                            }}
+                                                            className="px-2 py-1 rounded text-[11px] font-medium bg-white/10 hover:bg-white/15 text-white transition-colors"
+                                                        >
+                                                            {copiedNotifId === n.id ? 'Copied ✓' : 'Copy Link'}
+                                                        </button>
+                                                        <a
+                                                            href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="px-2 py-1 rounded text-[11px] font-medium bg-green-500/15 hover:bg-green-500/25 text-green-400 transition-colors"
+                                                        >
+                                                            Share on WhatsApp
+                                                        </a>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })
                                 ) : (
                                     <div className="px-4 py-8 text-center text-xs text-text-muted">
                                         All caught up! No pending notifications.

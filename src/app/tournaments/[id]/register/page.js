@@ -84,10 +84,10 @@ const TournamentRegistrationPage = () => {
                  registrationData.teamMembers.push({ name: partnerName });
             }
 
-            await api.post(`/registrations/tournament/${params.id}/register`, registrationData);
+            await api.post(`/tournaments/${params.id}/register`, registrationData);
             
             alert('Registration successful!');
-            router.push('/dashboard');
+            router.push(user?.role === 'player' || user?.role === 'user' ? '/dashboard/player' : '/dashboard');
         } catch (err) {
             console.error(err);
             alert(err.response?.data?.message || 'Registration failed');

@@ -4,6 +4,7 @@ import Academy from '@/models/Academy';
 import User from '@/models/User';
 import { protect } from '@/lib/auth';
 import { generateTenantId } from '@/lib/tenant';
+import { toSlug, RESERVED_SLUGS } from '@/lib/routes';
 
 // GET /api/academies
 export async function GET(request) {
@@ -89,10 +90,15 @@ export async function POST(request) {
     reqBody.owner = user.id;
     reqBody.tenantId = generateTenantId();
 
-    // Generate slug manually
-    if (reqBody.name) {
-        reqBody.slug = reqBody.name.toLowerCase().split(' ').join('-');
+    // Generate or validate custom slug
+    const rawSlug = reqBody.slug ? toSlug(reqBody.slug) : toSlug(reqBody.name || '');
+    if (!rawSlug) {
+        return NextResponse.json({ success: false, error: 'Please provide a valid academy name or URL slug' }, { status: 400 });
     }
+    if (RESERVED_SLUGS.has(rawSlug)) {
+        return NextResponse.json({ success: false, error: `The slug "${rawSlug}" is reserved. Please choose another slug.` }, { status: 400 });
+    }
+    reqBody.slug = rawSlug;
 
     const academy = await Academy.create(reqBody);
 
@@ -109,7 +115,7 @@ export async function POST(request) {
     return NextResponse.json({ success: true, data: academy }, { status: 201 });
   } catch (error) {
     if (error.code === 11000) {
-      return NextResponse.json({ success: false, error: 'Academy with this name already exists' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'An academy with this URL slug already exists. Please choose a different slug.' }, { status: 400 });
     }
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Match from '@/models/Match';
+import Tournament from '@/models/Tournament';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
@@ -57,6 +58,15 @@ export async function PUT(req, { params }) {
         }
 
         await match.save();
+
+        // Auto-complete tournament when the Final match finishes
+        if (match.status === 'completed' && match.group === 'Final') {
+            await Tournament.updateOne(
+                { _id: match.tournament },
+                { $set: { status: 'Completed' } }
+            );
+        }
+
         return NextResponse.json(match);
     } catch (error) {
         console.error('Error updating score:', error);

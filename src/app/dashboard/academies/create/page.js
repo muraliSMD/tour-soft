@@ -6,15 +6,18 @@ import { ArrowLeft, Save } from 'lucide-react';
 import Link from 'next/link';
 import Loader from '@/components/ui/Loader';
 import api from '@/lib/axios';
+import { toSlug } from '@/lib/routes';
 
 export default function CreateAcademyPage() {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [isSlugManual, setIsSlugManual] = useState(false);
     
     // Basic form state
     const [formData, setFormData] = useState({
         name: '',
+        slug: '',
         description: '',
         contactEmail: '',
         contactPhone: '',
@@ -25,6 +28,22 @@ export default function CreateAcademyPage() {
 
     const handleChange = (e) => {
         const { name, value } = e.target;
+        if (name === 'name') {
+            setFormData(prev => ({
+                ...prev,
+                name: value,
+                slug: isSlugManual ? prev.slug : toSlug(value)
+            }));
+            return;
+        }
+        if (name === 'slug') {
+            setIsSlugManual(true);
+            setFormData(prev => ({
+                ...prev,
+                slug: value.toLowerCase().replace(/[^a-z0-9-]/g, '')
+            }));
+            return;
+        }
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
@@ -91,6 +110,39 @@ export default function CreateAcademyPage() {
                                 className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
                                 placeholder="e.g. Elite Sports Academy"
                             />
+                        </div>
+
+                        <div>
+                            <div className="flex items-center justify-between mb-1">
+                                <label className="block text-sm font-medium text-text-muted">Academy URL Slug *</label>
+                                {isSlugManual && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsSlugManual(false);
+                                            setFormData(prev => ({ ...prev, slug: toSlug(prev.name) }));
+                                        }}
+                                        className="text-xs text-primary hover:underline"
+                                    >
+                                        Reset from name
+                                    </button>
+                                )}
+                            </div>
+                            <input
+                                type="text"
+                                name="slug"
+                                required
+                                value={formData.slug}
+                                onChange={handleChange}
+                                className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 font-mono text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                placeholder="e.g. elite-sports-academy"
+                            />
+                            <p className="text-xs text-text-muted mt-1.5">
+                                Portal URL:{' '}
+                                <span className="font-mono text-primary">
+                                    /{formData.slug || 'academy-slug'}/dashboard
+                                </span>
+                            </p>
                         </div>
 
                         <div>

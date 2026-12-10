@@ -15,7 +15,7 @@ export default function PublicRegistrationPage() {
     // Note: We need to make sure useAuthStore is available here. It is used in dashboard, assuming it's safe.
     // If this is a purely public page outside of dashboard layout, we might need to wrap it or imported properly.
     // Assuming useAuthStore works globally if Provider is at Root.
-    const { user } = useAuthStore ? useAuthStore() : { user: null }; 
+    const { user } = useAuthStore(); 
 
     const [tournament, setTournament] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -103,19 +103,9 @@ export default function PublicRegistrationPage() {
             // Success! 
             // We should ideally log them in. The register API returns a token.
             if (res.data.token && typeof window !== 'undefined') {
-                localStorage.setItem('token', res.data.token);
-                // Force a reload to pick up the token in axios/store? 
-                // Or just proceed with the userId.
-                // Reloading is safest to ensure all auth state is consistent.
-                // But we don't want to lose the tournament ID context.
-                // Let's store the token and reload. Setup useEffect to check token?
-                // Actually, if we reload, we lose the filled "player1" name etc?
-                // Save form data to sessionStorage?
-                
-                // Alternative: Just set a local 'createdUser' state and use that ID for registration.
-                // Then redirect to login at the end.
+                localStorage.setItem('user', JSON.stringify(res.data));
                 setCreatedUserId(res.data._id);
-                setEmailStatus('created'); // Hide step 1 or show "Account Created"
+                setEmailStatus('created');
             }
         } catch (error) {
             console.error(error);
@@ -139,7 +129,7 @@ export default function PublicRegistrationPage() {
 
         try {
             const teamMembers = [
-                { name: formData.player1, phone: formData.phone }
+                { name: formData.player1, phone: formData.phone, email: user?.email || formData.email }
             ];
             if (formData.player2) {
                 teamMembers.push({ name: formData.player2, phone: formData.phone });
@@ -151,7 +141,8 @@ export default function PublicRegistrationPage() {
                 teamMembers,
                 city: formData.city,
                 phone: formData.phone,
-                userId: user?._id || createdUserId // Pass the ID explicitly
+                email: user?.email || formData.email,
+                userId: user?._id || createdUserId
             };
 
             const res = await fetch('/api/public/registrations', {
@@ -204,9 +195,9 @@ export default function PublicRegistrationPage() {
                     </p>
                     
                     <div className="flex flex-col gap-3">
-                        {user ? (
+                        {user || createdUserId ? (
                             <Link href="/dashboard/player" className="w-full">
-                                <Button className="w-full">Go to Dashboard</Button>
+                                <Button className="w-full">Go to Player Dashboard</Button>
                             </Link>
                         ) : (
                             <Link href="/login" className="w-full">
@@ -229,12 +220,23 @@ export default function PublicRegistrationPage() {
     return (
         <div className="min-h-screen bg-background py-12 px-4 sm:px-6 lg:px-8">
             <div className="max-w-xl mx-auto">
-                <div className="text-center mb-10">
-                    <h1 className="text-xl sm:text-3xl font-bold text-white mb-2">{tournament.title}</h1>
-                    <div className="flex items-center justify-center gap-4 text-text-muted text-sm">
+                <div className="text-center mb-8">
+                    {tournament.academy?.name && (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/15 text-primary text-xs font-semibold mb-3">
+                            Hosted by {tournament.academy.name}
+                        </div>
+                    )}
+                    <h1 className="text-2xl sm:text-3xl font-bold text-white mb-2">{tournament.title}</h1>
+                    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-text-muted text-sm">
                         <span>{tournament.startDate ? new Date(tournament.startDate).toLocaleDateString() : 'Date TBA'}</span>
                         <span>•</span>
-                        <span>{tournament.game}</span>
+                        <span>{tournament.game}{tournament.event ? ` (${tournament.event})` : ''}</span>
+                        {tournament.maxParticipants && (
+                            <>
+                                <span>•</span>
+                                <span>{tournament.registeredCount ?? 0} / {tournament.maxParticipants} Teams</span>
+                            </>
+                        )}
                         {tournament.entryFee > 0 && (
                             <>
                                 <span>•</span>

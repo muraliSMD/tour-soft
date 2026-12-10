@@ -30,7 +30,7 @@ export default function ParticipantsPage() {
     const fetchParticipants = async () => {
         if (!params.id) return;
         try {
-            const response = await api.get(`/registrations/tournament/${params.id}`);
+            const response = await api.get(`/tournaments/${params.id}/registrations`);
             setParticipants(response.data);
             setIsLoading(false);
         } catch (error) {
@@ -73,7 +73,7 @@ export default function ParticipantsPage() {
                  payload.teamMembers.push({ name: formData.player2, phone: formData.phone });
             }
 
-            await api.post(`/registrations/tournament/${params.id}/manual-register`, payload);
+            await api.post(`/tournaments/${params.id}/manual-register`, payload);
             
             setIsModalOpen(false);
             setFormData({ teamName: '', player1: '', player2: '', phone: '', city: '' });
