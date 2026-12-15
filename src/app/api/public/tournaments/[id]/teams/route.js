@@ -8,8 +8,10 @@ export async function GET(req, { params }) {
         
         const { id: tournamentId } = await params;
 
-        const registrations = await Registration.find({ tournament: tournamentId })
-            .select('teamName teamMembers.name');
+        const registrations = await Registration.find({
+            tournament: tournamentId,
+            status: { $ne: 'rejected' }
+        }).select('teamName teamMembers.name');
             
         return NextResponse.json({ success: true, data: registrations });
     } catch (error) {

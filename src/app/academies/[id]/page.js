@@ -165,7 +165,7 @@ export default function AcademyProfilePage({ params }) {
                 <div className="space-y-4">
                     {tournaments.map((tournament) => (
                         <Link 
-                            href={`/tournamentdetails?id=${tournament._id}`} 
+                            href={`/tournaments/${tournament._id}`} 
                             key={tournament._id}
                             className="block bg-neutral-800 rounded-xl p-6 hover:bg-neutral-750 transition border border-gray-800 group"
                         >
@@ -190,9 +190,9 @@ export default function AcademyProfilePage({ params }) {
                                     </div>
                                 </div>
                                 <div className="text-right hidden sm:block">
-                                    <button className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition">
+                                    <span className="inline-block bg-blue-600 group-hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition">
                                         View Details
-                                    </button>
+                                    </span>
                                 </div>
                             </div>
                         </Link>

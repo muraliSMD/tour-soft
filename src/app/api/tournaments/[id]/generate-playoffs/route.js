@@ -4,6 +4,7 @@ import Match from '@/models/Match';
 import Tournament from '@/models/Tournament';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 
 function getKnockoutRoundLabel(teamCount, roundNumber) {
     if (teamCount === 2) return 'Final';
@@ -111,6 +112,7 @@ export async function POST(req, { params }) {
             }
 
             const created = await Match.insertMany(nextMatches);
+            emitLiveUpdate({ type: 'bracket-advanced', tournamentId: id });
             return NextResponse.json({
                 message: `${roundLabel} generated successfully!`,
                 matches: created
@@ -124,8 +126,8 @@ export async function POST(req, { params }) {
 
         if (semiFinals.length > 0) {
             const completedSemis = semiFinals.filter(m => m.status === 'completed' && m.winner);
-            if (completedSemis.length < 2) {
-                return NextResponse.json({ message: 'Semi-Finals in progress. Please complete them first.' }, { status: 400 });
+            if (completedSemis.length < semiFinals.length) {
+                return NextResponse.json({ message: 'All Semi-Final matches must be completed before generating the Final.' }, { status: 400 });
             }
 
             const finalMatch = await Match.create({
@@ -141,6 +143,7 @@ export async function POST(req, { params }) {
                 group: 'Final'
             });
 
+            emitLiveUpdate({ type: 'final-generated', tournamentId: id });
             return NextResponse.json({ message: 'Final match generated!', matches: [finalMatch] });
         }
 
@@ -148,8 +151,12 @@ export async function POST(req, { params }) {
         const leagueMatches = allMatches.filter(m => m.type === 'League');
         const completedLeague = leagueMatches.filter(m => m.status === 'completed' && m.winner);
 
-        if (completedLeague.length === 0) {
-            return NextResponse.json({ message: 'No completed league matches found. Cannot generate playoffs.' }, { status: 400 });
+        if (completedLeague.length < leagueMatches.length) {
+            const remaining = leagueMatches.length - completedLeague.length;
+            return NextResponse.json(
+                { message: `${remaining} league match(es) are not completed yet. Complete all league matches before generating playoffs.` },
+                { status: 400 }
+            );
         }
 
         // Calculate standings per group (points, wins, score differential)
@@ -212,6 +219,7 @@ export async function POST(req, { params }) {
                 type: 'Knockout',
                 group: 'Final'
             });
+            emitLiveUpdate({ type: 'final-generated', tournamentId: id });
             return NextResponse.json({ message: 'Final match generated!', matches: [finalMatch] });
         }
 
@@ -245,6 +253,7 @@ export async function POST(req, { params }) {
         ];
 
         const created = await Match.insertMany(sfMatches);
+        emitLiveUpdate({ type: 'playoffs-generated', tournamentId: id });
         return NextResponse.json({ message: 'Semi-Finals generated!', matches: created });
     } catch (error) {
         console.error('Error generating playoffs:', error);

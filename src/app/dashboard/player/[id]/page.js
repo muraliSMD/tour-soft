@@ -31,7 +31,7 @@ export default function PlayerTournamentDetailsPage() {
                 // 2. Fetch My Registration to get Team Name
                 // We fetch all player registrations and find the one for this tournament
                 const regRes = await api.get('/player/registrations');
-                const myReg = regRes.data.find(r => r.tournament._id === params.id || r.tournament === params.id);
+                const myReg = regRes.data.find(r => r.tournament && (r.tournament._id === params.id || r.tournament === params.id));
                 setMyTeam(myReg);
 
                 // 3. Fetch Matches

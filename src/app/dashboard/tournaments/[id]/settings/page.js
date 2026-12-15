@@ -6,6 +6,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useAuthStore from '@/store/useAuthStore';
 import useTournamentStore from '@/store/useTournamentStore';
+import { popup } from '@/store/usePopupStore';
 
 export default function TournamentSettingsPage() {
     const params = useParams();
@@ -13,20 +14,25 @@ export default function TournamentSettingsPage() {
     const { user } = useAuthStore();
     const { deleteTournament } = useTournamentStore();
     const [showDeleteModal, setShowDeleteModal] = React.useState(false);
+    const [deleting, setDeleting] = React.useState(false);
 
     const handleDeleteClick = () => {
         setShowDeleteModal(true);
     };
 
     const confirmDelete = async () => {
+        if (deleting) return;
+        setDeleting(true);
         try {
             await deleteTournament(params.id);
-            alert("Tournament deleted successfully");
+            await popup.success('Tournament deleted successfully.', 'Tournament Deleted');
             router.push('/dashboard');
         } catch (error) {
             console.error("Failed to delete tournament", error);
-            alert(error.response?.data?.message || "Failed to delete tournament");
+            popup.error(error.response?.data?.message || 'Failed to delete tournament');
             setShowDeleteModal(false);
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -67,8 +73,8 @@ export default function TournamentSettingsPage() {
                             <Button variant="secondary" onClick={() => setShowDeleteModal(false)}>
                                 Cancel
                             </Button>
-                            <Button variant="danger" onClick={confirmDelete}>
-                                Yes, Delete
+                            <Button variant="danger" onClick={confirmDelete} disabled={deleting}>
+                                {deleting ? 'Deleting...' : 'Yes, Delete'}
                             </Button>
                         </div>
                     </Card>
@@ -96,7 +102,7 @@ function UpdateTournamentForm({ tournamentId }) {
         startDate: '',
         maxParticipants: 16
     });
-    const [message, setMessage] = React.useState('');
+    const [message, setMessage] = React.useState({ text: '', isError: false });
 
     React.useEffect(() => {
         if (!activeTournament) {
@@ -111,16 +117,24 @@ function UpdateTournamentForm({ tournamentId }) {
         }
     }, [activeTournament, tournamentId]);
 
+    const isValid =
+        formData.title.trim().length > 0 &&
+        Boolean(formData.format) &&
+        Number(formData.maxParticipants) >= 2;
+
     const handleUpdate = async () => {
+        if (!isValid || isLoading) return;
         try {
-            console.log('Sending update:', formData);
-            const res = await updateTournament(tournamentId, formData);
-            console.log('Update response:', res);
-            setMessage('Settings updated successfully.');
-            setTimeout(() => setMessage(''), 3000);
+            await updateTournament(tournamentId, {
+                ...formData,
+                title: formData.title.trim(),
+                maxParticipants: Number(formData.maxParticipants)
+            });
+            setMessage({ text: 'Settings updated successfully.', isError: false });
+            setTimeout(() => setMessage({ text: '', isError: false }), 3000);
         } catch (error) {
             console.error('Update failed', error);
-            setMessage('Failed to update settings');
+            setMessage({ text: error.response?.data?.message || 'Failed to update settings', isError: true });
         }
     };
 
@@ -174,6 +188,7 @@ function UpdateTournamentForm({ tournamentId }) {
                         </label>
                         <input 
                             type="number"
+                            min={2}
                             value={formData.maxParticipants}
                             onChange={(e) => setFormData({...formData, maxParticipants: e.target.value})}
                             className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
@@ -182,10 +197,14 @@ function UpdateTournamentForm({ tournamentId }) {
                 </div>
 
                 <div className="flex items-center gap-4 pt-4">
-                    <Button onClick={handleUpdate} disabled={isLoading}>
+                    <Button onClick={handleUpdate} disabled={isLoading || !isValid}>
                         {isLoading ? 'Saving...' : 'Save Changes'}
                     </Button>
-                    {message && <span className="text-sm text-green-400">{message}</span>}
+                    {message.text && (
+                        <span className={`text-sm ${message.isError ? 'text-red-400' : 'text-green-400'}`}>
+                            {message.text}
+                        </span>
+                    )}
                 </div>
             </div>
         </Card>

@@ -68,7 +68,7 @@ export default function AcademyOverviewPage({ params }) {
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex items-end p-4 sm:p-6">
                     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 w-full">
-                         {academy.logo && (
+                         {academy.logo && academy.logo !== 'no-photo.jpg' && (
                              <img src={academy.logo} className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl border-2 border-white/20 bg-surface object-cover shadow-xl" alt="Logo" />
                          )}
                          <div className="flex-1">
@@ -81,14 +81,16 @@ export default function AcademyOverviewPage({ params }) {
 
             {/* Quick Actions */}
              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                {user?.role === 'owner' && (
+                {(user?.role === 'owner' || user?.role === 'admin') && (
                     <>
                         <Link href={`/dashboard/tournaments/create?academy=${academy._id}`} className="bg-primary hover:bg-[#f0e300] text-[#171717] p-4 rounded-xl flex items-center justify-center gap-2 font-semibold transition">
                             <Trophy className="w-5 h-5" /> Create Tournament
                         </Link>
-                        <Link href={`/dashboard/academies/${id}/team`} className="bg-surface hover:bg-surface-highlight border border-white/5 text-white p-4 rounded-xl flex items-center justify-center gap-2 font-medium transition">
-                            <Users className="w-5 h-5" /> Manage Admins
-                        </Link>
+                        {user?.role === 'owner' && (
+                            <Link href={`/dashboard/academies/${id}/team`} className="bg-surface hover:bg-surface-highlight border border-white/5 text-white p-4 rounded-xl flex items-center justify-center gap-2 font-medium transition">
+                                <Users className="w-5 h-5" /> Manage Admins
+                            </Link>
+                        )}
                         <Link href={`/dashboard/academies/${id}/settings`} className="bg-surface hover:bg-surface-highlight border border-white/5 text-white p-4 rounded-xl flex items-center justify-center gap-2 font-medium transition">
                             <Edit className="w-5 h-5" /> Edit Details
                         </Link>

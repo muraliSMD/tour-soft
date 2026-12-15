@@ -17,8 +17,13 @@ export async function PUT(req, { params }) {
             return NextResponse.json({ message: 'Registration not found' }, { status: 404 });
         }
 
-        // Only owner or creator can update
-        if (registration.user.toString() !== user.id && user.role !== 'owner') {
+        const isOwnerOrAdmin = user.role === 'owner' || user.role === 'admin';
+        const isCreator = registration.user && registration.user.toString() === user.id;
+
+        if (isOwnerOrAdmin) {
+            const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
+            assertTenantAccess(registration, tenantCtx);
+        } else if (!isCreator) {
             return NextResponse.json({ message: 'Not authorized to update this registration' }, { status: 403 });
         }
 

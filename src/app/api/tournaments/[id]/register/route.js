@@ -15,10 +15,24 @@ export async function POST(req, { params }) {
             return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
         }
 
-        const body = await req.json();
-        const { teamName, teamMembers, paymentAmount } = body;
+        if (tournament.status !== 'Draft') {
+            return NextResponse.json({ message: 'Registration is closed for this tournament' }, { status: 400 });
+        }
 
-        if (!teamName || !teamMembers || paymentAmount === undefined || paymentAmount === null) {
+        if (tournament.maxParticipants) {
+            const currentCount = await Registration.countDocuments({
+                tournament: tournamentId,
+                status: { $ne: 'rejected' }
+            });
+            if (currentCount >= tournament.maxParticipants) {
+                return NextResponse.json({ message: 'This tournament is full. No spots remaining.' }, { status: 400 });
+            }
+        }
+
+        const body = await req.json();
+        const { teamName, teamMembers, city } = body;
+
+        if (!teamName || !teamMembers || !Array.isArray(teamMembers) || teamMembers.length === 0) {
             return NextResponse.json({ message: 'Please provide all required fields' }, { status: 400 });
         }
 
@@ -32,13 +46,17 @@ export async function POST(req, { params }) {
             return NextResponse.json({ message: 'You have already registered for this tournament' }, { status: 400 });
         }
 
+        // Enforce server-side entry fee (prevent client-side fee tampering)
+        const serverFee = typeof tournament.entryFee === 'number' && tournament.entryFee >= 0 ? tournament.entryFee : 0;
+
         const registration = await Registration.create({
             tenantId: tournament.tenantId,
             tournament: tournamentId,
             user: user._id,
             teamName,
             teamMembers,
-            paymentAmount,
+            city: city || '',
+            paymentAmount: serverFee,
             paymentStatus: 'pending',
             status: 'pending'
         });

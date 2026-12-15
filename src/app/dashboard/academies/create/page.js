@@ -49,8 +49,13 @@ export default function CreateAcademyPage() {
 
 
 
+    const isFormValid =
+        formData.name.trim().length > 0 &&
+        /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test((formData.slug || '').trim());
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!isFormValid || loading) return;
         setLoading(true);
         setError(null);
 
@@ -58,6 +63,8 @@ export default function CreateAcademyPage() {
             // Construct payload matching Academy model
             const payload = {
                 ...formData,
+                name: formData.name.trim(),
+                slug: formData.slug.trim(),
                 location: {
                     city: formData.city
                 }
@@ -221,7 +228,7 @@ export default function CreateAcademyPage() {
                         </Link>
                         <button
                             type="submit"
-                            disabled={loading}
+                            disabled={loading || !isFormValid}
                             className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white px-8 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-blue-600/20"
                         >
                             {loading ? <Loader size="small" /> : <Save className="w-4 h-4" />}

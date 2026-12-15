@@ -4,6 +4,7 @@ import Match from '@/models/Match';
 import Tournament from '@/models/Tournament';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 
 export async function PUT(req, { params }) {
     try {
@@ -22,7 +23,10 @@ export async function PUT(req, { params }) {
             return NextResponse.json({ message: 'Cannot score a completed match' }, { status: 400 });
         }
 
-        // Verify referee assignment (unless owner/admin)
+        // Verify role and referee assignment
+        if (!['owner', 'admin', 'referee'].includes(user.role)) {
+            return NextResponse.json({ message: 'Not authorized to score this match' }, { status: 403 });
+        }
         if (user.role === 'referee' && match.referee?.toString() !== user.id) {
             return NextResponse.json({ message: 'You are not assigned to this match' }, { status: 403 });
         }
@@ -67,7 +71,17 @@ export async function PUT(req, { params }) {
             );
         }
 
-        return NextResponse.json(match);
+        const populatedMatch = await Match.findById(match._id)
+            .populate('referee', 'name email')
+            .populate('tournament', 'title');
+
+        emitLiveUpdate({
+            type: match.status === 'completed' ? 'match-completed' : 'score',
+            tournamentId: match.tournament,
+            matchId: match._id
+        });
+
+        return NextResponse.json(populatedMatch);
     } catch (error) {
         console.error('Error updating score:', error);
         const status = error instanceof TenantError ? error.status : 500;

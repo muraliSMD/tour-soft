@@ -2,45 +2,51 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { Plus, Calendar, Trophy, UserCog, Building2, Users } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
-import Loader from '@/components/ui/Loader';
 import useTournamentStore from '@/store/useTournamentStore';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
+import { dashboardPath } from '@/lib/routes';
 import api from '@/lib/axios';
 import PlayerDashboardPage from './player/page';
 
-import { useRouter } from 'next/navigation';
-
 export default function DashboardPage() {
-    const { user } = useAuthStore();
-    const router = useRouter();
+    const { user, activeTenantSlug } = useAuthStore();
+    const to = (subpath = '') => dashboardPath(subpath, user, activeTenantSlug);
     const { tournaments, getTournaments } = useTournamentStore();
-    const { matches, getMatches, fetchAssignedMatches } = useMatchStore(); // Get fetchAssignedMatches
-    
-    const [stats, setStats] = useState({
-        activeTournaments: 0,
-        totalMatches: 0,
-        recentMatches: 0,
-        completedMatches: 0
-    });
+    const { matches, getMatches, fetchAssignedMatches } = useMatchStore();
+    const [academies, setAcademies] = useState([]);
+    const [nowTs] = useState(() => Date.now());
 
     useEffect(() => {
-        if (user) {
-            if (user.role === 'player' || user.role === 'user') {
-                return;
-            }
-            
-            if (user.role === 'referee') {
-                fetchAssignedMatches();
-            } else {
-                getTournaments();
-                getMatches();
-            }
+        if (!user) return;
+        if (user.role === 'player' || user.role === 'user') return;
+
+        if (user.role === 'referee') {
+            fetchAssignedMatches();
+        } else if (user.role === 'owner') {
+            getTournaments();
+        } else {
+            getTournaments();
+            getMatches();
         }
-    }, [getTournaments, getMatches, fetchAssignedMatches, user, router]);
+    }, [getTournaments, getMatches, fetchAssignedMatches, user]);
+
+    useEffect(() => {
+        if (user?.role === 'owner' || user?.role === 'admin') {
+            const fetchAcademies = async () => {
+                try {
+                    const response = await api.get('/academies');
+                    setAcademies(response.data.data || []);
+                } catch (error) {
+                    console.error("Failed to fetch academies", error);
+                }
+            };
+            fetchAcademies();
+        }
+    }, [user]);
 
     if (user?.role === 'player' || user?.role === 'user') {
         return <PlayerDashboardPage />;
@@ -49,7 +55,6 @@ export default function DashboardPage() {
     // Referee View Logic
     const refereeTournaments = [];
     if (user?.role === 'referee' && matches) {
-        // Deriving unique tournaments from assigned matches
         const map = new Map();
         matches.forEach(m => {
             if (m.tournament && !map.has(m.tournament._id)) {
@@ -59,20 +64,13 @@ export default function DashboardPage() {
         refereeTournaments.push(...map.values());
     }
 
-    // Common Stats Logic
-    useEffect(() => {
-        if (tournaments && matches && user?.role !== 'referee') {
-             const activeTournaments = tournaments.filter(t => t.status === 'Active').length;
-            const totalMatches = matches.length;
-            const recentMatches = matches.filter(m => {
-                const matchDate = new Date(m.createdAt);
-                const daysDiff = (new Date() - matchDate) / (1000 * 60 * 60 * 24);
-                return daysDiff <= 7;
-            }).length;
-            const completedMatches = matches.filter(m => m.status === 'completed').length;
-            setStats({ activeTournaments, totalMatches, recentMatches, completedMatches });
-        }
-    }, [tournaments, matches, user]);
+    // Derived stats for non-owner/admin fallback view
+    const stats = {
+        activeTournaments: tournaments ? tournaments.filter(t => t.status === 'Active').length : 0,
+        totalMatches: matches ? matches.length : 0,
+        recentMatches: matches ? matches.filter(m => (nowTs - new Date(m.createdAt).getTime()) / (1000 * 60 * 60 * 24) <= 7).length : 0,
+        completedMatches: matches ? matches.filter(m => m.status === 'completed').length : 0
+    };
 
     const recentMatchesList = matches?.slice(0, 5) || [];
 
@@ -123,46 +121,189 @@ export default function DashboardPage() {
         );
     }
 
-    // --- OWNER & ADMIN VIEW ---
-    const [academies, setAcademies] = useState([]);
-    
-    useEffect(() => {
-        if (user?.role === 'owner' || user?.role === 'admin') {
-            const fetchAcademies = async () => {
-                try {
-                    const response = await api.get('/academies');
-                    setAcademies(response.data.data);
-                } catch (error) {
-                    console.error("Failed to fetch academies", error);
-                }
-            };
-            fetchAcademies();
-        }
-    }, [user]);
+    // --- OWNER VIEW (Focused: Add Academies, Assign Academy Admins, View Upcoming Tournaments) ---
+    if (user?.role === 'owner') {
+        const upcomingTournaments = (tournaments || []).filter((t) => t.status !== 'Completed');
 
-    if (user?.role === 'owner' || user?.role === 'admin') {
+        return (
+            <div className="space-y-10">
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-xl sm:text-2xl font-bold text-white">Owner Dashboard</h1>
+                        <p className="text-sm text-text-muted">
+                            Add academies, assign academy admins, and monitor upcoming tournaments
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2.5 w-full sm:w-auto">
+                        <Link href={to('/player/directory')} className="w-full sm:w-auto">
+                            <Button variant="secondary" className="w-full sm:w-auto justify-center">
+                                <Users className="w-4 h-4 mr-1.5" />
+                                Players Directory
+                            </Button>
+                        </Link>
+                        <Link href={to('/users')} className="w-full sm:w-auto">
+                            <Button variant="secondary" className="w-full sm:w-auto justify-center">
+                                <UserCog className="w-4 h-4 mr-1.5" />
+                                Manage Academy Admins
+                            </Button>
+                        </Link>
+                        <Link href="/dashboard/academies/create" className="w-full sm:w-auto">
+                            <Button className="w-full sm:w-auto justify-center">+ Create New Academy</Button>
+                        </Link>
+                    </div>
+                </div>
+
+                {/* Academies Section */}
+                <section className="space-y-4">
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                            <Building2 className="w-5 h-5 text-primary" />
+                            Academies ({academies.length})
+                        </h2>
+                    </div>
+
+                    {academies.length === 0 ? (
+                        <Card className="p-12 text-center">
+                            <p className="text-text-muted mb-4">No academies created yet.</p>
+                            <Link href="/dashboard/academies/create">
+                                <Button>Create Your First Academy</Button>
+                            </Link>
+                        </Card>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {academies.map((academy) => (
+                                <Card key={academy._id} className="p-6 hover:border-primary/30 transition-all h-full flex flex-col">
+                                    <div className="flex items-center gap-4 mb-4">
+                                        {academy.logo && academy.logo !== 'no-photo.jpg' ? (
+                                            <img src={academy.logo} alt={academy.name} className="h-14 w-14 rounded-xl object-cover border border-white/10" />
+                                        ) : (
+                                            <div className="h-14 w-14 rounded-xl bg-surface-highlight flex items-center justify-center text-xl font-bold text-primary border border-white/5">
+                                                {academy.name.charAt(0).toUpperCase()}
+                                            </div>
+                                        )}
+                                        <div className="min-w-0">
+                                            <h3 className="text-lg font-bold text-white line-clamp-1">
+                                                {academy.name}
+                                            </h3>
+                                            <p className="text-xs text-text-muted uppercase tracking-wider">
+                                                {academy.location?.city || 'No Location'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-2 text-sm text-text-muted flex-1">
+                                        <div className="flex items-center gap-2">
+                                            <Trophy className="w-4 h-4 text-secondary shrink-0" />
+                                            <span>{academy.sports && academy.sports.length > 0 ? academy.sports.join(', ') : 'Badminton'}</span>
+                                        </div>
+                                    </div>
+                                    <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between gap-2">
+                                        <Link href={`/dashboard/academies/${academy._id}/team`} className="flex-1">
+                                            <Button size="sm" variant="secondary" className="w-full">
+                                                Manage Admins
+                                            </Button>
+                                        </Link>
+                                        <Link href={`/dashboard/academies/${academy._id}`}>
+                                            <Button size="sm" variant="ghost">Details &rarr;</Button>
+                                        </Link>
+                                    </div>
+                                </Card>
+                            ))}
+
+                            {/* Add New Academy Card */}
+                            <Link href="/dashboard/academies/create">
+                                <Card className="p-6 h-full flex flex-col items-center justify-center border-dashed border-white/10 hover:border-primary/50 hover:bg-white/5 transition-all cursor-pointer min-h-[200px]">
+                                    <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center text-2xl text-primary mb-3">
+                                        <Plus />
+                                    </div>
+                                    <span className="font-medium text-white">Add New Academy</span>
+                                </Card>
+                            </Link>
+                        </div>
+                    )}
+                </section>
+
+                {/* Upcoming Tournaments Section */}
+                <section className="space-y-4">
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                            <Trophy className="w-5 h-5 text-primary" />
+                            Upcoming Tournaments ({upcomingTournaments.length})
+                        </h2>
+                        <Link href={to('/tournaments')}>
+                            <Button variant="ghost" size="sm">View All &rarr;</Button>
+                        </Link>
+                    </div>
+
+                    {upcomingTournaments.length === 0 ? (
+                        <Card className="p-8 text-center">
+                            <p className="text-sm text-text-muted">No upcoming tournaments posted by academies yet.</p>
+                        </Card>
+                    ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                            {upcomingTournaments.slice(0, 6).map((t) => (
+                                <Card key={t._id} className="p-5 flex flex-col justify-between hover:border-primary/40 transition-colors">
+                                    <div>
+                                        <div className="flex items-center justify-between gap-2 mb-3">
+                                            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-secondary/15 text-secondary border border-secondary/30">
+                                                {t.game}{t.event ? ` • ${t.event}` : ''}
+                                            </span>
+                                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                                                t.status === 'Active'
+                                                    ? 'bg-green-500/15 text-green-400'
+                                                    : 'bg-primary/15 text-primary'
+                                            }`}>
+                                                {t.status === 'Draft' ? 'Open' : t.status}
+                                            </span>
+                                        </div>
+                                        <h3 className="text-base font-bold text-white mb-2 line-clamp-1">{t.title}</h3>
+                                        <div className="space-y-1 text-xs text-text-muted mb-4">
+                                            <div className="flex items-center gap-1.5 text-primary/90">
+                                                <Building2 className="w-3.5 h-3.5" />
+                                                <span>{t.academy?.name || 'Academy'}</span>
+                                            </div>
+                                            <div className="flex items-center gap-1.5">
+                                                <Calendar className="w-3.5 h-3.5" />
+                                                <span>
+                                                    {t.startDate
+                                                        ? new Date(t.startDate).toLocaleDateString('en-IN', {
+                                                              day: 'numeric',
+                                                              month: 'short',
+                                                              year: 'numeric'
+                                                          })
+                                                        : 'Date TBA'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <Link href={`/tournaments/${t._id}`} className="block">
+                                        <Button size="sm" variant="secondary" className="w-full">
+                                            View Tournament
+                                        </Button>
+                                    </Link>
+                                </Card>
+                            ))}
+                        </div>
+                    )}
+                </section>
+            </div>
+        );
+    }
+
+    // --- ADMIN VIEW ---
+    if (user?.role === 'admin') {
         return (
             <div className="space-y-8">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                      <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-white">{user.role === 'owner' ? 'Owner' : 'Admin'} Dashboard</h1>
+                        <h1 className="text-xl sm:text-2xl font-bold text-white">Admin Dashboard</h1>
                         <p className="text-sm text-text-muted">Manage your Academies</p>
                      </div>
-                     {user.role === 'owner' && (
-                        <Link href="/dashboard/academies/create" className="w-full sm:w-auto">
-                            <Button className="w-full sm:w-auto justify-center">+ Create New Academy</Button>
-                        </Link>
-                     )}
                 </div>
 
                 {academies.length === 0 ? (
                      <Card className="p-12 text-center">
                         <p className="text-text-muted mb-4">You are not associated with any academies yet.</p>
-                        {user.role === 'owner' && (
-                            <Link href="/dashboard/academies/create">
-                                <Button>Create Your First Academy</Button> 
-                            </Link>
-                        )}
                     </Card>
                 ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -197,18 +338,6 @@ export default function DashboardPage() {
                             </Card>
                         </Link>
                     ))}
-                    
-                    {/* Add New Academy Card - Only for Owner */}
-                    {user.role === 'owner' && (
-                        <Link href="/dashboard/academies/create">
-                            <Card className="p-6 h-full flex flex-col items-center justify-center border-dashed border-white/10 hover:border-primary/50 hover:bg-white/5 transition-all cursor-pointer min-h-[200px]">
-                                <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center text-2xl text-primary mb-3">
-                                    <Plus />
-                                </div>
-                                <span className="font-medium text-white">Add New Academy</span>
-                            </Card>
-                        </Link>
-                    )}
                 </div>
                 )}
             </div>

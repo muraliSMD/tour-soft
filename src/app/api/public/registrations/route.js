@@ -5,6 +5,7 @@ import Registration from '@/models/Registration';
 import Tournament from '@/models/Tournament';
 import User from '@/models/User';
 import PlayerProfile from '@/models/PlayerProfile';
+import { protect } from '@/lib/auth';
 
 // POST /api/public/registrations
 export async function POST(req) {
@@ -17,11 +18,19 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Missing required fields' }, { status: 400 });
         }
 
-        // Check/Create User Logic
-        let userId = body.userId; // Allow frontend to pass ID if they just created it
+        // Verify authenticated user from JWT if provided (never trust raw body.userId)
+        let userId = null;
+        if (req.headers.get('authorization')?.startsWith('Bearer')) {
+            try {
+                const authedUser = await protect(req);
+                userId = authedUser?._id || null;
+            } catch {
+                // Ignore invalid token on public endpoint; fall back to email lookup
+            }
+        }
         
-        if (!userId && email) {
-             const normalizedEmail = email.toLowerCase();
+        if (!userId && email && typeof email === 'string') {
+             const normalizedEmail = email.trim().toLowerCase();
              const existingUser = await User.findOne({ email: normalizedEmail });
              if (existingUser) {
                  userId = existingUser._id;
@@ -34,8 +43,8 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
         }
 
-        if (tournament.status === 'Completed') {
-            return NextResponse.json({ message: 'This tournament has already ended and registration is closed.' }, { status: 400 });
+        if (tournament.status !== 'Draft') {
+            return NextResponse.json({ message: 'Registration is closed for this tournament.' }, { status: 400 });
         }
 
         // Enforce tournament capacity

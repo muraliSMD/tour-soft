@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Member from '@/models/Member';
-import { protect } from '@/lib/auth';
+import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 
 export async function GET(req, { params }) {
     try {
         const user = await protect(req);
+        requireAdmin(user);
         await connectDB();
         
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
@@ -25,6 +26,7 @@ export async function GET(req, { params }) {
 export async function PUT(req, { params }) {
     try {
         const user = await protect(req);
+        requireAdmin(user);
         await connectDB();
         
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
@@ -34,16 +36,21 @@ export async function PUT(req, { params }) {
         assertTenantAccess(member, tenantCtx);
 
         const body = await req.json();
-        const { name, email, phone, type, batch, category, status, notes } = body;
+        const { name, email, phone, type, batch, category, status, notes, monthlyFee, joiningDate } = body;
 
-        if (name) member.name = name;
-        if (email) member.email = email;
-        if (phone) member.phone = phone;
-        if (type) member.type = type;
-        if (batch) member.batch = batch;
-        if (category) member.category = category;
-        if (status) member.status = status;
+        if (name !== undefined) member.name = name;
+        if (email !== undefined) member.email = email;
+        if (phone !== undefined) member.phone = phone;
+        if (type !== undefined) member.type = type;
+        if (batch !== undefined) member.batch = batch;
+        if (category !== undefined) member.category = category;
+        if (status !== undefined) member.status = status;
         if (notes !== undefined) member.notes = notes;
+        if (monthlyFee !== undefined) {
+            const parsedFee = Number(monthlyFee);
+            if (Number.isFinite(parsedFee) && parsedFee >= 0) member.monthlyFee = parsedFee;
+        }
+        if (joiningDate !== undefined) member.joiningDate = joiningDate;
 
         await member.save();
         return NextResponse.json(member);
@@ -57,6 +64,7 @@ export async function PUT(req, { params }) {
 export async function DELETE(req, { params }) {
     try {
         const user = await protect(req);
+        requireAdmin(user);
         await connectDB();
         
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });

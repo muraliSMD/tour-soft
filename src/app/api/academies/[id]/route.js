@@ -2,7 +2,18 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Academy from '@/models/Academy';
 import User from '@/models/User';
+import Tournament from '@/models/Tournament';
+import Match from '@/models/Match';
+import Registration from '@/models/Registration';
+import Member from '@/models/Member';
+import Attendance from '@/models/Attendance';
 import { protect } from '@/lib/auth';
+
+function buildAcademyLookup(id) {
+  if (id.match(/^[0-9a-fA-F]{24}$/)) return { _id: id };
+  if (id.startsWith('ten_')) return { tenantId: id };
+  return { slug: id };
+}
 
 export async function GET(request, { params }) {
   try {
@@ -47,11 +58,13 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ success: false, error: 'Not authorized' }, { status: 401 });
     }
 
-    let academy = await Academy.findById(id);
+    let academy = await Academy.findOne(buildAcademyLookup(id));
 
     if (!academy) {
       return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
     }
+
+    const academyId = academy._id.toString();
 
     // Check ownership or same-tenant admin rights
     let isAuthorized = user.role === 'owner' || academy.owner.toString() === user.id;
@@ -62,7 +75,7 @@ export async function PUT(request, { params }) {
         } else {
             const freshUser = await User.findById(user.id);
             const isAdmin = freshUser.associatedAcademies.some(
-                a => a.academy.toString() === id && ['admin'].includes(a.role)
+                a => a.academy.toString() === academyId && ['admin'].includes(a.role)
             );
             if (isAdmin) isAuthorized = true;
         }
@@ -89,17 +102,22 @@ export async function PUT(request, { params }) {
         'sports'
     ];
     const safeUpdate = {};
+    const unsetFields = {};
     for (const field of allowedFields) {
         if (reqBody[field] !== undefined) {
-            // Skip empty optional email/website strings so Mongoose regex validators don't reject blank optional fields
-            if ((field === 'website' || field === 'contactEmail') && reqBody[field] === '') {
+            if ((field === 'website' || field === 'contactEmail') && String(reqBody[field]).trim() === '') {
+                unsetFields[field] = 1;
                 continue;
             }
             safeUpdate[field] = reqBody[field];
         }
     }
 
-    academy = await Academy.findByIdAndUpdate(id, { $set: safeUpdate }, {
+    const updateOps = {};
+    if (Object.keys(safeUpdate).length > 0) updateOps.$set = safeUpdate;
+    if (Object.keys(unsetFields).length > 0) updateOps.$unset = unsetFields;
+
+    academy = await Academy.findByIdAndUpdate(academy._id, updateOps, {
       new: true,
       runValidators: true
     });
@@ -123,7 +141,7 @@ export async function DELETE(request, { params }) {
 
     const { id } = await params;
 
-    let academy = await Academy.findById(id);
+    let academy = await Academy.findOne(buildAcademyLookup(id));
 
     if (!academy) {
       return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
@@ -136,7 +154,22 @@ export async function DELETE(request, { params }) {
         return NextResponse.json({ success: false, error: 'Only the Platform Owner can delete an academy' }, { status: 403 });
     }
 
-    await Academy.findByIdAndDelete(id);
+    // Cascade delete all tenant-scoped records and clean up user associations
+    const tenantFilter = academy.tenantId ? { tenantId: academy.tenantId } : { academy: academy._id };
+    await Promise.all([
+        Tournament.deleteMany({ $or: [{ academy: academy._id }, ...(academy.tenantId ? [{ tenantId: academy.tenantId }] : [])] }),
+        Match.deleteMany(tenantFilter),
+        Registration.deleteMany(tenantFilter),
+        Member.deleteMany(tenantFilter),
+        Attendance.deleteMany(tenantFilter),
+        User.updateMany(
+            { 'associatedAcademies.academy': academy._id },
+            { $pull: { associatedAcademies: { academy: academy._id } } }
+        ),
+        ...(academy.tenantId ? [User.updateMany({ tenantId: academy.tenantId, role: { $ne: 'owner' } }, { $set: { tenantId: null } })] : [])
+    ]);
+
+    await Academy.findByIdAndDelete(academy._id);
 
     return NextResponse.json({ success: true, message: 'Academy deleted successfully' });
   } catch (error) {

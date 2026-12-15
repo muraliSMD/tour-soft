@@ -5,6 +5,7 @@ import useAuthStore from '@/store/useAuthStore';
 import useUserStore from '@/store/useUserStore';
 import useAcademyStore from '@/store/useAcademyStore';
 import UserModal from '@/components/dashboard/UserModal';
+import { popup } from '@/store/usePopupStore';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import { Plus, Edit2, Trash2, Search, Eye, EyeOff } from 'lucide-react';
@@ -88,8 +89,9 @@ const UsersPage = () => {
         try {
             await deleteUser(deleteId);
             setDeleteId(null);
+            popup.success('User deleted successfully.', 'User Deleted');
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to delete user');
+            popup.error(err.response?.data?.message || 'Failed to delete user');
         }
     };
 
@@ -98,7 +100,7 @@ const UsersPage = () => {
             await toggleUserStatus(user);
         } catch (error) {
             console.error("Failed to update status", error);
-            alert("Failed to update user status");
+            popup.error(error.response?.data?.message || 'Failed to update user status');
         }
     };
 
@@ -106,12 +108,15 @@ const UsersPage = () => {
         try {
             if (selectedUser) {
                 await updateUser(selectedUser._id, userData);
+                setIsModalOpen(false);
+                popup.success('User updated successfully.', 'User Updated');
             } else {
                 await createUser(userData);
+                setIsModalOpen(false);
+                popup.success('User created successfully!', 'User Added');
             }
-            setIsModalOpen(false);
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to save user');
+            popup.error(err.response?.data?.message || 'Failed to save user');
         }
     };
 

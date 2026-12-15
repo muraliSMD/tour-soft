@@ -12,6 +12,7 @@ export default function MatchDetailsPage() {
     const router = useRouter();
     const { user } = useAuthStore();
     const { activeMatch, getMatch, updateMatchStatus, updateScore, undoScore, isLoading } = useMatchStore();
+    const [scoringBusy, setScoringBusy] = useState(false);
 
     useEffect(() => {
         if (params.matchId) {
@@ -44,18 +45,26 @@ export default function MatchDetailsPage() {
     };
 
     const handleScoreUpdate = async (team) => {
+        if (scoringBusy) return;
+        setScoringBusy(true);
         try {
             await updateScore(activeMatch._id, team);
         } catch (error) {
             console.error('Failed to update score:', error);
+        } finally {
+            setScoringBusy(false);
         }
     };
 
     const handleUndo = async () => {
+        if (scoringBusy || !activeMatch.scoreHistory?.length) return;
+        setScoringBusy(true);
         try {
             await undoScore(activeMatch._id);
         } catch (error) {
             console.error('Failed to undo score:', error);
+        } finally {
+            setScoringBusy(false);
         }
     };
 
@@ -99,6 +108,7 @@ export default function MatchDetailsPage() {
                                 size="sm" 
                                 className="mt-4 bg-green-500 hover:bg-green-600 text-white"
                                 onClick={() => handleScoreUpdate('team1')}
+                                disabled={scoringBusy}
                             >
                                 +1 Point
                             </Button>
@@ -124,7 +134,7 @@ export default function MatchDetailsPage() {
                                 size="sm" 
                                 onClick={handleUndo}
                                 className="mt-2"
-                                disabled={activeMatch.scoreHistory?.length === 0}
+                                disabled={scoringBusy || !activeMatch.scoreHistory?.length}
                             >
                                 Undo Last
                             </Button>
@@ -142,6 +152,7 @@ export default function MatchDetailsPage() {
                                 size="sm" 
                                 className="mt-4 bg-green-500 hover:bg-green-600 text-white"
                                 onClick={() => handleScoreUpdate('team2')}
+                                disabled={scoringBusy}
                             >
                                 +1 Point
                             </Button>

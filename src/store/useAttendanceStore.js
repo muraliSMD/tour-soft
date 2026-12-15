@@ -3,12 +3,16 @@ import api from '@/lib/axios';
 
 const CACHE_TTL_MS = 30_000;
 
+const getActiveTenantKey = () =>
+    typeof window !== 'undefined' ? (localStorage.getItem('activeTenantId') || '') : '';
+
 const useAttendanceStore = create((set, get) => ({
-    dailyCache: {},   // { 'YYYY-MM-DD::batch': { recordsMap, fetchedAt } }
+    dailyCache: {},   // { 'tenantId::YYYY-MM-DD::batch': { recordsMap, fetchedAt } }
     monthlyCache: {}, // { 'YYYY-MM::batch::tenantId': { data, fetchedAt } }
 
     fetchDailyAttendance: async (date, batch, { force = false } = {}) => {
-        const key = `${date}::${batch}`;
+        const tenantKey = getActiveTenantKey();
+        const key = `${tenantKey}::${date}::${batch}`;
         const cached = get().dailyCache[key];
         if (!force && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
             return cached.recordsMap;
@@ -35,7 +39,8 @@ const useAttendanceStore = create((set, get) => ({
 
     saveDailyAttendance: async (date, batch, records) => {
         await api.post('/attendance', { date, batch, records });
-        const key = `${date}::${batch}`;
+        const tenantKey = getActiveTenantKey();
+        const key = `${tenantKey}::${date}::${batch}`;
         const recordsMap = {};
         records.forEach((r) => {
             recordsMap[r.member] = r.status;

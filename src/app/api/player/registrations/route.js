@@ -12,13 +12,23 @@ export async function GET(req) {
         const user = await protect(req);
         await connectDB();
 
-        const registrations = await Registration.find({ user: user._id })
+        const query = user.email
+            ? {
+                $or: [
+                    { user: user._id },
+                    { 'teamMembers.email': { $regex: new RegExp(`^${user.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } }
+                ]
+            }
+            : { user: user._id };
+
+        const registrations = await Registration.find(query)
             .populate('tournament', 'title game startDate entryFee')
             .sort('-createdAt');
 
         return NextResponse.json(registrations);
     } catch (error) {
         console.error('Error fetching player registrations:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error.message?.includes('Not authorized') ? 401 : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

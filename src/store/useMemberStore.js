@@ -3,19 +3,25 @@ import api from '@/lib/axios';
 
 const CACHE_TTL_MS = 30_000;
 
+const getActiveTenantKey = () =>
+    typeof window !== 'undefined' ? (localStorage.getItem('activeTenantId') || '') : '';
+
 const useMemberStore = create((set, get) => ({
     members: [],
     loading: false,
     error: null,
     lastFetched: 0,
     lastUserId: null,
+    lastTenantId: '',
 
     fetchMembers: async (userId = null, { force = false } = {}) => {
         const state = get();
+        const tenantId = getActiveTenantKey();
         if (
             !force &&
             state.members.length > 0 &&
             state.lastUserId === userId &&
+            state.lastTenantId === tenantId &&
             Date.now() - state.lastFetched < CACHE_TTL_MS
         ) {
             return state.members;
@@ -25,7 +31,7 @@ const useMemberStore = create((set, get) => ({
             const url = userId ? `/members?user=${userId}` : '/members';
             const res = await api.get(url);
             const list = Array.isArray(res.data) ? res.data : [];
-            set({ members: list, loading: false, lastFetched: Date.now(), lastUserId: userId, error: null });
+            set({ members: list, loading: false, lastFetched: Date.now(), lastUserId: userId, lastTenantId: tenantId, error: null });
             return list;
         } catch (err) {
             set({ error: err.message, loading: false });

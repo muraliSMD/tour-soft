@@ -19,18 +19,50 @@ export async function POST(req, { params }) {
         const body = await req.json();
         const { teamName, teamMembers, paymentAmount, city } = body;
 
-        if (!teamName || !teamMembers) {
-            return NextResponse.json({ message: 'Please provide team name and members' }, { status: 400 });
+        const cleanTeamName = typeof teamName === 'string' ? teamName.trim() : '';
+        if (!cleanTeamName || !Array.isArray(teamMembers) || teamMembers.length === 0) {
+            return NextResponse.json({ message: 'Please provide a valid team name and at least one team member' }, { status: 400 });
+        }
+
+        const sanitizedMembers = teamMembers
+            .map((m) => ({
+                name: typeof m?.name === 'string' ? m.name.trim() : '',
+                phone: typeof m?.phone === 'string' ? m.phone.trim() : '',
+                email: typeof m?.email === 'string' ? m.email.trim().toLowerCase() : ''
+            }))
+            .filter((m) => m.name.length > 0);
+
+        if (sanitizedMembers.length === 0) {
+            return NextResponse.json({ message: 'At least one team member with a valid name is required' }, { status: 400 });
+        }
+
+        if (tournament.maxParticipants) {
+            const currentCount = await Registration.countDocuments({
+                tournament: tournamentId,
+                status: { $ne: 'rejected' }
+            });
+            if (currentCount >= tournament.maxParticipants) {
+                return NextResponse.json({ message: 'Tournament has reached maximum participant capacity' }, { status: 400 });
+            }
+        }
+
+        const duplicateTeam = await Registration.findOne({
+            tournament: tournamentId,
+            teamName: cleanTeamName,
+            status: { $ne: 'rejected' }
+        });
+        if (duplicateTeam) {
+            return NextResponse.json({ message: 'A team with this name is already registered' }, { status: 400 });
         }
 
         const registration = await Registration.create({
             tenantId: tournament.tenantId,
             tournament: tournamentId,
             // User is optional for manual entry
-            teamName,
-            teamMembers,
-            city,
-            paymentAmount: paymentAmount || 0,
+            teamName: cleanTeamName,
+            teamMembers: sanitizedMembers,
+            city: typeof city === 'string' ? city.trim() : '',
+            paymentAmount: Number(paymentAmount) >= 0 ? Number(paymentAmount) : 0,
             paymentStatus: 'pending',
             status: 'approved' // Auto-approve manual adds
         });

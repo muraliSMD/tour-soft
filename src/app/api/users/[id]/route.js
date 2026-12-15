@@ -26,8 +26,14 @@ export async function GET(req, { params }) {
         return NextResponse.json(foundUser);
     } catch (error) {
         console.error('Error fetching user:', error);
-        const status = error instanceof TenantError ? error.status : 500;
-        return NextResponse.json({ message: error.message || 'Server error' }, { status });
+        const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
+        return NextResponse.json({ message: status === 500 ? 'Server error' : error.message }, { status });
     }
 }
 
@@ -50,9 +56,22 @@ export async function PUT(req, { params }) {
         const body = await req.json();
         
         foundUser.name = body.name || foundUser.name;
-        foundUser.email = body.email ? body.email.toLowerCase() : foundUser.email;
-        if (body.role && (user.role === 'owner' || body.role !== 'owner')) {
-            foundUser.role = body.role;
+        if (body.email && typeof body.email === 'string') {
+            const nextEmail = body.email.trim().toLowerCase();
+            if (nextEmail !== foundUser.email) {
+                const emailTaken = await User.findOne({ email: nextEmail, _id: { $ne: foundUser._id } });
+                if (emailTaken) {
+                    return NextResponse.json({ message: 'Email is already in use' }, { status: 400 });
+                }
+                foundUser.email = nextEmail;
+            }
+        }
+        if (body.role) {
+            if (user.role === 'owner') {
+                foundUser.role = body.role;
+            } else if (body.role !== 'owner' && body.role !== 'admin') {
+                foundUser.role = body.role;
+            }
         }
         if (body.sports !== undefined) foundUser.sports = body.sports;
         if (body.isActive !== undefined) foundUser.isActive = body.isActive;
@@ -99,8 +118,14 @@ export async function PUT(req, { params }) {
         return NextResponse.json(populatedUser);
     } catch (error) {
          console.error('Error updating user:', error);
-         const status = error instanceof TenantError ? error.status : 500;
-         return NextResponse.json({ message: error.message || 'Server error' }, { status });
+         const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
+         return NextResponse.json({ message: status === 500 ? 'Server error' : error.message }, { status });
     }
 }
 
@@ -120,11 +145,21 @@ export async function DELETE(req, { params }) {
 
         assertTenantAccess(foundUser, tenantCtx);
 
+        if (foundUser._id.toString() === user._id.toString()) {
+            return NextResponse.json({ message: 'You cannot delete your own account' }, { status: 400 });
+        }
+
         await foundUser.deleteOne();
         return NextResponse.json({ message: 'User removed' });
     } catch (error) {
         console.error('Error deleting user:', error);
-        const status = error instanceof TenantError ? error.status : 500;
-        return NextResponse.json({ message: error.message || 'Server error' }, { status });
+        const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
+        return NextResponse.json({ message: status === 500 ? 'Server error' : error.message }, { status });
     }
 }

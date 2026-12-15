@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Match from '@/models/Match';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 
 // Ensure models are registered
 import '@/models/Tournament';
@@ -64,6 +65,7 @@ export async function PUT(req, { params }) {
         if (winner) match.winner = winner;
 
         await match.save();
+        emitLiveUpdate({ type: 'match-updated', tournamentId: match.tournament, matchId: match._id });
         return NextResponse.json(match);
     } catch (error) {
         console.error('Error updating match:', error);
@@ -84,7 +86,9 @@ export async function DELETE(req, { params }) {
         const match = await Match.findById(id);
         assertTenantAccess(match, tenantCtx);
 
+        const tournamentId = match.tournament;
         await match.deleteOne();
+        emitLiveUpdate({ type: 'match-deleted', tournamentId, matchId: id });
         return NextResponse.json({ message: 'Match deleted successfully' });
     } catch (error) {
         console.error('Error deleting match:', error);

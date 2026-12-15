@@ -8,6 +8,7 @@ import Loader from '@/components/ui/Loader';
 import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
 import useAuthStore from '@/store/useAuthStore';
 import api from '@/lib/axios';
+import { popup } from '@/store/usePopupStore';
 
 
 // Helper component for Image Upload
@@ -29,11 +30,11 @@ function ImageUploader({ label, value, onChange, onRemove }) {
             if (res.data.success) {
                 onChange(res.data.url);
             } else {
-                alert(res.data.error || 'Upload failed');
+                popup.error(res.data.error || 'Upload failed');
             }
         } catch (err) {
             console.error(err);
-            alert(err.response?.data?.error || 'Upload failed');
+            popup.error(err.response?.data?.error || 'Upload failed');
         } finally {
             setUploading(false);
         }
@@ -153,8 +154,11 @@ export default function AcademySettingsPage({ params }) {
 
 
 
+    const isFormValid = formData.name.trim().length > 0 && (formData.sports?.length ?? 0) > 0;
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!isFormValid || saving) return;
         setSaving(true);
         setError(null);
         setSuccess(null);
@@ -162,6 +166,7 @@ export default function AcademySettingsPage({ params }) {
         try {
             const payload = {
                 ...formData,
+                name: formData.name.trim(),
                 location: {
                     city: formData.city,
                     street: formData.street,
@@ -291,7 +296,7 @@ export default function AcademySettingsPage({ params }) {
                                                 }
                                             } catch (err) {
                                                 console.error(err);
-                                                alert(err.response?.data?.error || 'Upload failed');
+                                                popup.error(err.response?.data?.error || 'Upload failed');
                                             }
                                         }}
                                     />
@@ -427,7 +432,7 @@ export default function AcademySettingsPage({ params }) {
                         </Link>
                         <button
                             type="submit"
-                            disabled={saving}
+                            disabled={saving || !isFormValid}
                             className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 rounded-lg font-medium transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-blue-500/20"
                         >
                             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -461,9 +466,10 @@ export default function AcademySettingsPage({ params }) {
                 onConfirm={async () => {
                    try {
                        await api.delete(`/academies/${id}`);
+                       await popup.success('Academy deleted successfully.', 'Academy Deleted');
                        router.push('/dashboard/academies');
                    } catch (err) {
-                       alert('Failed to delete academy');
+                       popup.error(err.response?.data?.error || 'Failed to delete academy');
                    }
                 }}
                 title="Delete Academy"

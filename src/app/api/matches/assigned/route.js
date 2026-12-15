@@ -15,10 +15,9 @@ export async function GET(req) {
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role === 'referee' });
 
         const matches = await Match.find(withTenantFilter(tenantCtx.tenantId, { referee: user._id }))
-            .populate('team1', 'name players')
-            .populate('team2', 'name players')
             .populate('tournament', 'title')
-            .sort({ date: 1 });
+            .populate('referee', 'name email')
+            .sort({ createdAt: 1 });
         
         return NextResponse.json(matches);
     } catch (error) {

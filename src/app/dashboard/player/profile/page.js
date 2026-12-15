@@ -295,7 +295,11 @@ export default function MyPlayerProfilePage() {
                     </div>
 
                     <div className="flex justify-end">
-                        <Button type="submit" disabled={saving} className="w-full sm:w-auto justify-center flex items-center gap-2">
+                        <Button
+                            type="submit"
+                            disabled={saving || !form.name.trim() || !form.sports?.length}
+                            className="w-full sm:w-auto justify-center flex items-center gap-2"
+                        >
                             <Save size={16} />
                             {saving ? 'Saving...' : 'Save Player Profile'}
                         </Button>

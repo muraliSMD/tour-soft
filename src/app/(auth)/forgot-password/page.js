@@ -94,7 +94,7 @@ export default function ForgotPasswordPage() {
                         className="bg-background/50"
                         required
                     />
-                    <Button className="w-full" disabled={loading}>
+                    <Button className="w-full" disabled={loading || !email.trim()}>
                         {loading ? 'Sending...' : 'Continue'}
                     </Button>
                 </form>
@@ -116,6 +116,7 @@ export default function ForgotPasswordPage() {
                         onChange={(e) => setNewPassword(e.target.value)}
                         placeholder="••••••••"
                         className="bg-background/50"
+                        minLength={6}
                         required
                     />
                     <Input
@@ -125,9 +126,18 @@ export default function ForgotPasswordPage() {
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="••••••••"
                         className="bg-background/50"
+                        minLength={6}
                         required
                     />
-                    <Button className="w-full" disabled={loading}>
+                    <Button
+                        className="w-full"
+                        disabled={
+                            loading ||
+                            !token.trim() ||
+                            newPassword.trim().length < 6 ||
+                            newPassword !== confirmPassword
+                        }
+                    >
                         {loading ? 'Resetting...' : 'Reset Password'}
                     </Button>
                 </form>

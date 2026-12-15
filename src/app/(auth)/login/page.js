@@ -15,19 +15,17 @@ export default function LoginPage() {
   const router = useRouter();
   const { login, isLoading, isError, isSuccess, message, user, activeTenantSlug } = useAuthStore();
   
-  // Get redirect URL from query params (null means compute slug-based dashboard URL)
-  const [redirectUrl, setRedirectUrl] = useState(null);
-
-  useEffect(() => {
-      // Client-side only
+  // Get safe relative redirect URL from query params (prevents open redirects)
+  const [redirectUrl] = useState(() => {
       if (typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
           const redirect = params.get('redirect');
-          if (redirect) {
-              setRedirectUrl(redirect);
+          if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) {
+              return redirect;
           }
       }
-  }, []);
+      return null;
+  });
   
   const [formData, setFormData] = useState({
       email: '',
@@ -39,11 +37,11 @@ export default function LoginPage() {
 
   useEffect(() => {
       // If already logged in, redirect to branded slug dashboard URL
-      if (user || isSuccess) {
+      if (user) {
           const target = redirectUrl || getDashboardBase(user, activeTenantSlug);
-          router.push(target); 
+          router.push(target);
       }
-  }, [user, isSuccess, router, redirectUrl, activeTenantSlug]);
+  }, [user, router, redirectUrl, activeTenantSlug]);
 
   const onChange = (e) => {
       setFormData((prevState) => ({
@@ -112,13 +110,13 @@ export default function LoginPage() {
             />
         </div>
 
-        <Button className="w-full mt-2" disabled={isLoading}>
+        <Button className="w-full mt-2" disabled={isLoading || !email.trim() || !password}>
             {isLoading ? <Loader size="small" /> : 'Sign In'}
         </Button>
       </form>
 
       <p className="mt-8 text-center text-sm text-text-muted">
-        Don't have an account?{' '}
+        Don&apos;t have an account?{' '}
         <Link href="/signup" className="font-medium text-primary hover:text-primary-glow transition-colors">
             Sign up
         </Link>

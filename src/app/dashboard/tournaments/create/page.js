@@ -62,14 +62,14 @@ export default function CreateTournamentPage() {
   // But usually Owner operates via the Academy Dashboard context.
   
   // Filter for unique academies just in case
-  const availableAcademies = userAcademies; 
+  const availableAcademies = userAcademies;
 
-  // Auto-select if only one academy and none pre-selected
-  useEffect(() => {
-      if (!selectedAcademy && availableAcademies.length === 1) {
-          setFormData(prev => ({ ...prev, selectedAcademy: availableAcademies[0].academy?._id || availableAcademies[0].academy }));
-      }
-  }, [availableAcademies, selectedAcademy]); 
+  // Derive effective academy without triggering setState in an effect
+  const effectiveAcademy = selectedAcademy || (
+      availableAcademies.length === 1
+          ? (availableAcademies[0].academy?._id || availableAcademies[0].academy)
+          : ''
+  );
 
   const onChange = (e) => {
       setFormData((prevState) => ({
@@ -78,12 +78,20 @@ export default function CreateTournamentPage() {
       }));
   };
 
+  const isFormValid =
+      title.trim().length > 0 &&
+      Boolean(game) &&
+      Boolean(format) &&
+      (game !== 'Badminton' || Boolean(event)) &&
+      Number(maxParticipants) >= 2;
+
   const onSubmit = async (e) => {
       e.preventDefault();
+      if (!isFormValid || isLoading) return;
       
       const payload = { 
-          title, game, format, event, startDate, maxParticipants,
-          academy: selectedAcademy || undefined
+          title: title.trim(), game, format, event, startDate, maxParticipants: Number(maxParticipants),
+          academy: effectiveAcademy || undefined
       };
 
       const newTournament = await createTournament(payload);
@@ -210,6 +218,7 @@ export default function CreateTournamentPage() {
                     value={maxParticipants}
                     onChange={onChange}
                     type="number" 
+                    min={2}
                     placeholder="16"
                 />
             </div>
@@ -217,7 +226,7 @@ export default function CreateTournamentPage() {
 
           <div className="pt-4 flex items-center justify-end gap-4">
              <Button variant="ghost" type="button" onClick={() => router.back()}>Cancel</Button>
-             <Button disabled={isLoading}>
+             <Button disabled={isLoading || !isFormValid}>
                 {isLoading ? <Loader size="small" /> : 'Create Tournament'}
              </Button>
           </div>

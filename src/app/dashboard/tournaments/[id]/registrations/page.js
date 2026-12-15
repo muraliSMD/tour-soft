@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
+import { popup } from '@/store/usePopupStore';
 import { ShareRegistrationButton } from '@/components/tournament/ShareRegistrationWidget';
 import useRegistrationStore from '@/store/useRegistrationStore';
 import useTournamentStore from '@/store/useTournamentStore';
@@ -46,27 +47,32 @@ export default function RegistrationsManagementPage() {
     });
 
     const canManage = user?.role === 'owner' || user?.role === 'admin';
+    const [submittingTeam, setSubmittingTeam] = useState(false);
+
+    const isAddTeamValid =
+        formData.teamName.trim().length > 0 &&
+        formData.player1.trim().length > 0 &&
+        formData.phone.trim().length > 0 &&
+        formData.city.trim().length > 0;
 
     // Manual Registration Handler
     const handleAddTeam = async (e) => {
         e.preventDefault();
+        if (!isAddTeamValid || submittingTeam) return;
+        setSubmittingTeam(true);
         try {
-            // Need api instance. Since it's not imported at top of file like in participants page, we might need to import it or use a store action if available.
-            // checking imports... 'api' is not imported. I should import it or use store.
-            // store actions often wrap api. useRegistrationStore might not have manualRegister.
-            // I'll import api at the top.
             const { default: api } = await import('@/lib/axios');
             
             const payload = {
-                teamName: formData.teamName,
+                teamName: formData.teamName.trim(),
                 teamMembers: [
-                    { name: formData.player1, phone: formData.phone }
+                    { name: formData.player1.trim(), phone: formData.phone.trim() }
                 ],
-                city: formData.city
+                city: formData.city.trim()
             };
             
-            if (formData.player2) {
-                 payload.teamMembers.push({ name: formData.player2, phone: formData.phone });
+            if (formData.player2.trim()) {
+                 payload.teamMembers.push({ name: formData.player2.trim(), phone: formData.phone.trim() });
             }
 
             await api.post(`/tournaments/${params.id}/manual-register`, payload);
@@ -74,19 +80,22 @@ export default function RegistrationsManagementPage() {
             setIsAddModalOpen(false);
             setFormData({ teamName: '', player1: '', player2: '', phone: '', city: '' });
             getTournamentRegistrations(params.id); // Refresh
-            alert("Team added successfully!");
+            popup.success('Team added successfully!', 'Team Added');
         } catch (error) {
             console.error(error);
-            alert("Failed to add team");
+            popup.error(error.response?.data?.message || 'Failed to add team');
+        } finally {
+            setSubmittingTeam(false);
         }
     };
 
     const handleApprove = async (regId) => {
         try {
             await approveRegistration(regId);
-            alert('Registration approved successfully!');
+            popup.success('Registration approved successfully!', 'Approved');
         } catch (error) {
             console.error('Error approving:', error);
+            popup.error(error.response?.data?.message || 'Failed to approve registration');
         }
     };
 
@@ -103,9 +112,10 @@ export default function RegistrationsManagementPage() {
         try {
             await rejectRegistration(rejectModal.id);
             setRejectModal({ isOpen: false, id: null, name: '' });
-            alert('Registration rejected.');
+            popup.info('Registration has been rejected.', 'Registration Rejected');
         } catch (error) {
             console.error('Error rejecting:', error);
+            popup.error(error.response?.data?.message || 'Failed to reject registration');
         }
     };
 
@@ -122,20 +132,21 @@ export default function RegistrationsManagementPage() {
         try {
             await deleteRegistration(deleteModal.id);
             setDeleteModal({ isOpen: false, id: null, name: '' });
-            alert('Team deleted successfully.');
+            popup.success('Team deleted successfully.', 'Team Deleted');
         } catch (error) {
             console.error('Error deleting:', error);
-            alert('Failed to delete team.');
+            popup.error(error.response?.data?.message || 'Failed to delete team.');
         }
     };
 
     const handleMarkPaid = async (regId) => {
         try {
             await markAsPaid(regId, paymentNotes[regId] || '');
-            alert('Registration marked as paid!');
+            popup.success('Registration marked as paid!', 'Payment Recorded');
             setPaymentNotes({ ...paymentNotes, [regId]: '' });
         } catch (error) {
             console.error('Error marking as paid:', error);
+            popup.error(error.response?.data?.message || 'Failed to mark as paid');
         }
     };
 
@@ -273,7 +284,9 @@ export default function RegistrationsManagementPage() {
 
                             <div className="flex justify-end gap-3 mt-6">
                                 <Button type="button" variant="secondary" onClick={() => setIsAddModalOpen(false)}>Cancel</Button>
-                                <Button type="submit">Add Team</Button>
+                                <Button type="submit" disabled={!isAddTeamValid || submittingTeam}>
+                                    {submittingTeam ? 'Adding...' : 'Add Team'}
+                                </Button>
                             </div>
                         </form>
                     </Card>

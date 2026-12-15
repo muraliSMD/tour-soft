@@ -1,11 +1,25 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
+import PendingRegistration from '@/models/PendingRegistration';
 import { generateToken, protect } from '@/lib/auth';
 import { resolveTenantContext } from '@/lib/tenant';
 import { getPlayerSlug } from '@/lib/routes';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { sendVerificationEmail } from '@/lib/mailer';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function getAppOrigin(req) {
+    if (process.env.NEXT_PUBLIC_APP_URL) {
+        return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
+    }
+    const proto = req.headers.get('x-forwarded-proto') || 'http';
+    const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || 'localhost:3000';
+    return `${proto}://${host}`;
+}
 
 export async function POST(req) {
     try {
@@ -13,31 +27,35 @@ export async function POST(req) {
         if (rateLimited) return rateLimited;
 
         await connectDB();
-        
-        const body = await req.json();
-        const { name, email, password, role, sports, tenantId: bodyTenantId } = body;
 
-        if (!name || !email || !password) {
-            return NextResponse.json({ message: 'Please include all fields' }, { status: 400 });
+        const body = await req.json();
+        const { name, email, password, role, sports, tenantId: bodyTenantId, redirectUrl } = body || {};
+
+        const cleanName = typeof name === 'string' ? name.trim() : '';
+        const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+
+        if (!cleanName || !normalizedEmail || !password) {
+            return NextResponse.json({ message: 'Please include all required fields' }, { status: 400 });
         }
 
-        if (typeof password !== 'string' || password.length < 6) {
+        if (!EMAIL_REGEX.test(normalizedEmail)) {
+            return NextResponse.json({ message: 'Please enter a valid email address' }, { status: 400 });
+        }
+
+        if (typeof password !== 'string' || password.trim().length < 6) {
             return NextResponse.json({ message: 'Password must be at least 6 characters' }, { status: 400 });
         }
 
-        const normalizedEmail = String(email).trim().toLowerCase();
-
-        // Check if user exists
+        // Check if verified user already exists
         const userExists = await User.findOne({ email: normalizedEmail });
         if (userExists) {
-            return NextResponse.json({ message: 'User already exists' }, { status: 400 });
+            return NextResponse.json({ message: 'An account with this email already exists' }, { status: 400 });
         }
 
-        // Strict RBAC: NEVER trust creatorRole from request body!
-        // Public signups ALWAYS receive 'player'. Elevated roles require a verified JWT from owner/admin.
         const requestedRole = role || 'player';
         let assignedTenantId = null;
 
+        // Admin-created elevated roles still require verified JWT and create directly
         if (requestedRole !== 'player') {
             let creator;
             try {
@@ -60,36 +78,85 @@ export async function POST(req) {
                     { status: 403 }
                 );
             }
-        }
 
-        // Hash password
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password, salt);
+            const salt = await bcrypt.genSalt(10);
+            const hashedPassword = await bcrypt.hash(password, salt);
 
-        // Create user
-        const user = await User.create({
-            name,
-            email: normalizedEmail,
-            password: hashedPassword,
-            role: requestedRole,
-            tenantId: assignedTenantId,
-            sports: sports || []
-        });
+            const user = await User.create({
+                name: cleanName,
+                email: normalizedEmail,
+                password: hashedPassword,
+                role: requestedRole,
+                tenantId: assignedTenantId,
+                sports: sports || []
+            });
 
-        if (user) {
             return NextResponse.json({
                 _id: user.id,
                 name: user.name,
                 email: user.email,
                 role: user.role,
                 tenantId: user.tenantId,
-                academySlug: user.role === 'player' ? getPlayerSlug(user.name) : null,
+                academySlug: null,
                 sports: user.sports,
                 token: generateToken(user)
             }, { status: 201 });
-        } else {
-            return NextResponse.json({ message: 'Invalid user data' }, { status: 400 });
         }
+
+        // ============================================================
+        // PUBLIC PLAYER SIGNUP — REQUIRE EMAIL VERIFICATION BEFORE ACCOUNT CREATION
+        // ============================================================
+        const salt = await bcrypt.genSalt(10);
+        const passwordHash = await bcrypt.hash(password, salt);
+
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+        const safeRedirect =
+            typeof redirectUrl === 'string' && redirectUrl.startsWith('/') && !redirectUrl.startsWith('//')
+                ? redirectUrl
+                : '';
+
+        await PendingRegistration.findOneAndUpdate(
+            { email: normalizedEmail },
+            {
+                name: cleanName,
+                email: normalizedEmail,
+                passwordHash,
+                tokenHash,
+                redirectUrl: safeRedirect,
+                expiresAt
+            },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+
+        const verifyUrl = `${getAppOrigin(req)}/verify-email?token=${rawToken}`;
+
+        let delivery = { sent: false, provider: 'none' };
+        try {
+            delivery = await sendVerificationEmail({
+                to: normalizedEmail,
+                name: cleanName,
+                verifyUrl
+            });
+        } catch (mailErr) {
+            console.error('Failed to send verification email:', mailErr);
+            return NextResponse.json(
+                { message: 'Could not send verification email. Please check email server configuration and try again.' },
+                { status: 502 }
+            );
+        }
+
+        return NextResponse.json({
+            requiresVerification: true,
+            email: normalizedEmail,
+            emailSent: delivery.sent,
+            message: delivery.sent
+                ? `Verification link sent to ${normalizedEmail}. Click the link in your email to create your account.`
+                : `Verification link generated for ${normalizedEmail}. Configure RESEND_API_KEY, BREVO_API_KEY, or SMTP_* in .env to deliver live emails.`,
+            devVerificationUrl: !delivery.sent && process.env.NODE_ENV !== 'production' ? verifyUrl : undefined
+        }, { status: 200 });
 
     } catch (error) {
         console.error('Registration Error:', error);

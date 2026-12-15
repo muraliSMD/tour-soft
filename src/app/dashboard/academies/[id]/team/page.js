@@ -5,6 +5,7 @@ import { Loader2, Plus, Mail, Trash2 } from 'lucide-react';
 import api from '@/lib/axios';
 import useAuthStore from '@/store/useAuthStore';
 import Loader from '@/components/ui/Loader';
+import { popup } from '@/store/usePopupStore';
 
 export default function AcademyTeamPage({ params }) {
     const unwrappedParams = use(params);
@@ -53,18 +54,21 @@ export default function AcademyTeamPage({ params }) {
         }
     };
 
+    const isInviteValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim());
+
     const handleInvite = async (e) => {
         e.preventDefault();
+        if (!isInviteValid || inviting) return;
         setInviting(true);
         setError(null);
         setSuccess(null);
 
         try {
-             const res = await api.post(`/academies/${id}/members`, { email: inviteEmail, role: 'admin' });
+             const res = await api.post(`/academies/${id}/members`, { email: inviteEmail.trim(), role: 'admin' });
              const data = res.data;
 
             if (data.success) {
-                setSuccess('User added successfully');
+                setSuccess(data.message || 'User added successfully');
                 setInviteEmail('');
                 fetchMembers(); // refresh list
             } else {
@@ -110,14 +114,14 @@ export default function AcademyTeamPage({ params }) {
                         </div>
                         <button
                             type="submit"
-                            disabled={inviting || !inviteEmail}
-                            className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20"
+                            disabled={inviting || !isInviteValid}
+                            className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                              {inviting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                              Add Admin
                         </button>
                     </form>
-                    <p className="text-[10px] sm:text-xs text-text-muted mt-3 italic">User must already be registered on the platform.</p>
+                    <p className="text-[10px] sm:text-xs text-text-muted mt-3 italic">Existing users are linked immediately; new emails receive a generated temporary password shown above.</p>
                 </div>
             )}
 
@@ -153,12 +157,19 @@ export default function AcademyTeamPage({ params }) {
                                         {isOwner && (
                                             <button
                                                 onClick={async () => {
-                                                    if(!confirm('Are you sure you want to remove this admin?')) return;
+                                                    const confirmed = await popup.confirm({
+                                                        title: 'Remove Admin',
+                                                        message: `Are you sure you want to remove ${member.name || 'this admin'} from the academy?`,
+                                                        confirmText: 'Remove',
+                                                        type: 'danger'
+                                                    });
+                                                    if (!confirmed) return;
                                                     try {
                                                         await api.delete(`/academies/${id}/members`, { data: { userId: member._id } });
                                                         fetchMembers();
-                                                    } catch(e) {
-                                                        alert('Failed to remove admin');
+                                                        popup.success('Admin removed successfully.', 'Admin Removed');
+                                                    } catch (e) {
+                                                        popup.error(e.response?.data?.error || 'Failed to remove admin');
                                                     }
                                                 }}
                                                 className="p-2 text-text-muted hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors sm:opacity-0 sm:group-hover:opacity-100"

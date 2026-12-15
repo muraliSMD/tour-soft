@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Tournament from '@/models/Tournament';
 import User from '@/models/User';
-import { protect } from '@/lib/auth';
+import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
 import '@/models/Academy'; // Ensure Academy model is registered for populate
 
@@ -50,6 +50,7 @@ export async function GET(req) {
 export async function POST(req) {
     try {
         const user = await protect(req);
+        requireAdmin(user);
         await connectDB();
 
         const body = await req.json();
@@ -85,7 +86,13 @@ export async function POST(req) {
         return NextResponse.json(tournament, { status: 201 });
     } catch (error) {
         console.error('Error creating tournament:', error);
-        const status = error instanceof TenantError ? error.status : 500;
+        const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
         return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
 import api from '@/lib/axios';
+import { popup } from '@/store/usePopupStore';
 
 export default function TeamsPage() {
     const [teams, setTeams] = useState([]);
@@ -57,8 +58,9 @@ export default function TeamsPage() {
         try {
             const res = await api.put(`/registrations/${id}/approve`);
             setTeams(prev => prev.map(t => t._id === id ? { ...t, status: res.data.status } : t));
+            popup.success('Team approved successfully!', 'Approved');
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to approve team');
+            popup.error(err.response?.data?.message || 'Failed to approve team');
         }
     };
 
@@ -66,8 +68,9 @@ export default function TeamsPage() {
         try {
             const res = await api.put(`/registrations/${id}/reject`);
             setTeams(prev => prev.map(t => t._id === id ? { ...t, status: res.data.status } : t));
+            popup.info('Team registration rejected.', 'Rejected');
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to reject team');
+            popup.error(err.response?.data?.message || 'Failed to reject team');
         }
     };
 
@@ -75,27 +78,28 @@ export default function TeamsPage() {
         try {
             const res = await api.put(`/registrations/${id}/mark-paid`, { notes: 'Marked paid from Teams page' });
             setTeams(prev => prev.map(t => t._id === id ? { ...t, paymentStatus: res.data.paymentStatus } : t));
+            popup.success('Registration marked as paid!', 'Payment Recorded');
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to mark paid');
+            popup.error(err.response?.data?.message || 'Failed to mark paid');
         }
     };
 
     const handleAddTeam = async (e) => {
         e.preventDefault();
-        if (!newTeam.tournamentId || !newTeam.teamName || !newTeam.member1Name) {
-            alert('Please select a tournament, team name, and at least one player.');
+        if (!newTeam.tournamentId || !newTeam.teamName.trim() || !newTeam.member1Name.trim()) {
+            popup.warning('Please select a tournament, team name, and at least one player.', 'Missing Information');
             return;
         }
         setSubmitting(true);
         try {
-            const teamMembers = [{ name: newTeam.member1Name, phone: newTeam.member1Phone }];
+            const teamMembers = [{ name: newTeam.member1Name.trim(), phone: newTeam.member1Phone.trim() }];
             if (newTeam.member2Name.trim()) {
-                teamMembers.push({ name: newTeam.member2Name, phone: newTeam.member2Phone });
+                teamMembers.push({ name: newTeam.member2Name.trim(), phone: newTeam.member2Phone.trim() });
             }
 
             await api.post(`/tournaments/${newTeam.tournamentId}/manual-register`, {
-                teamName: newTeam.teamName,
-                city: newTeam.city,
+                teamName: newTeam.teamName.trim(),
+                city: newTeam.city.trim(),
                 paymentAmount: Number(newTeam.paymentAmount) || 0,
                 teamMembers
             });
@@ -112,8 +116,9 @@ export default function TeamsPage() {
                 member2Phone: ''
             });
             await loadData();
+            popup.success('Team added successfully!', 'Team Added');
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to add team');
+            popup.error(err.response?.data?.message || 'Failed to add team');
         } finally {
             setSubmitting(false);
         }

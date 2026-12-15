@@ -19,19 +19,29 @@ export default function MatchScoringPage() {
         }
     }, [params.id]);
 
+    const [scoringBusy, setScoringBusy] = React.useState(false);
+
     const handleScorePoint = async (team) => {
+        if (scoringBusy) return;
+        setScoringBusy(true);
         try {
             await updateScore(params.id, team);
         } catch (error) {
             console.error('Error updating score:', error);
+        } finally {
+            setScoringBusy(false);
         }
     };
 
     const handleUndo = async () => {
+        if (scoringBusy || !activeMatch?.scoreHistory?.length) return;
+        setScoringBusy(true);
         try {
             await undoScore(params.id);
         } catch (error) {
             console.error('Error undoing score:', error);
+        } finally {
+            setScoringBusy(false);
         }
     };
 
@@ -72,6 +82,7 @@ export default function MatchScoringPage() {
                         {canScore && !isMatchCompleted && (
                             <Button 
                                 onClick={() => handleScorePoint('team1')}
+                                disabled={scoringBusy}
                                 className="w-full"
                                 size="lg"
                             >
@@ -92,6 +103,7 @@ export default function MatchScoringPage() {
                                 variant="danger" 
                                 size="sm" 
                                 onClick={handleUndo}
+                                disabled={scoringBusy}
                                 className="sm:mt-4"
                             >
                                 ↶ Undo Last Point
@@ -108,6 +120,7 @@ export default function MatchScoringPage() {
                         {canScore && !isMatchCompleted && (
                             <Button 
                                 onClick={() => handleScorePoint('team2')}
+                                disabled={scoringBusy}
                                 className="w-full"
                                 size="lg"
                             >

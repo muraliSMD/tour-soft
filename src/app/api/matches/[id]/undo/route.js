@@ -4,6 +4,7 @@ import Match from '@/models/Match';
 import Tournament from '@/models/Tournament';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 
 // PUT /api/matches/[id]/undo - Undo the last scored point
 export async function PUT(req, { params }) {
@@ -48,7 +49,17 @@ export async function PUT(req, { params }) {
         }
 
         await match.save();
-        return NextResponse.json(match);
+        const populatedMatch = await Match.findById(match._id)
+            .populate('referee', 'name email')
+            .populate('tournament', 'title');
+
+        emitLiveUpdate({
+            type: 'score-undo',
+            tournamentId: match.tournament,
+            matchId: match._id
+        });
+
+        return NextResponse.json(populatedMatch);
     } catch (error) {
         console.error('Error undoing score:', error);
         const status = error instanceof TenantError ? error.status : 500;

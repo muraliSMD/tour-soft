@@ -220,7 +220,20 @@ function ContactFormContent() {
                     />
                 </div>
 
-                <Button type="submit" size="lg" disabled={submitting} className="w-full justify-center mt-2">
+                <Button
+                    type="submit"
+                    size="lg"
+                    disabled={
+                        submitting ||
+                        !form.name.trim() ||
+                        !form.phone.trim() ||
+                        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) ||
+                        !form.academyName.trim() ||
+                        !form.city.trim() ||
+                        !form.plan
+                    }
+                    className="w-full justify-center mt-2"
+                >
                     {submitting ? 'Submitting Request...' : 'Request Demo with Owner'}
                 </Button>
             </form>

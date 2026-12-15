@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Member from '@/models/Member';
-import { protect } from '@/lib/auth';
+import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
 
 // GET /api/members
 export async function GET(req) {
     try {
         const user = await protect(req);
+        requireAdmin(user);
         await connectDB();
 
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
@@ -25,7 +26,13 @@ export async function GET(req) {
         return NextResponse.json(members);
     } catch (error) {
         console.error('Error fetching members:', error);
-        const status = error instanceof TenantError ? error.status : 500;
+        const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
         return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }
@@ -34,12 +41,15 @@ export async function GET(req) {
 export async function POST(req) {
     try {
         const user = await protect(req);
+        requireAdmin(user);
         await connectDB();
 
         const tenantCtx = await resolveTenantContext(req, user, { required: true });
 
         const body = await req.json();
-        const { name, email, phone, type, batch, category, joiningDate, notes } = body;
+        const { name, email, phone, type, batch, category, joiningDate, monthlyFee, notes } = body;
+
+        const parsedMonthlyFee = Number(monthlyFee);
 
         const member = await Member.create({
             tenantId: tenantCtx.tenantId,
@@ -52,13 +62,20 @@ export async function POST(req) {
             batch,
             category,
             joiningDate,
+            monthlyFee: Number.isFinite(parsedMonthlyFee) && parsedMonthlyFee >= 0 ? parsedMonthlyFee : 0,
             notes
         });
 
         return NextResponse.json(member, { status: 201 });
     } catch (error) {
         console.error('Error creating member:', error);
-        const status = error instanceof TenantError ? error.status : 500;
+        const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
         return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

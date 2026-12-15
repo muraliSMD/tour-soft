@@ -1,12 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Eye, EyeOff } from 'lucide-react';
 
-const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole, academies = [] }) => {
-    const [formData, setFormData] = useState({
+const buildInitialFormData = (user, currentUserRole, academies) => {
+    const defaultRole = currentUserRole === 'admin' ? 'referee' : 'player';
+    if (user) {
+        const firstAssoc = user.associatedAcademies?.[0]?.academy;
+        const assocId = typeof firstAssoc === 'object' ? firstAssoc?._id : firstAssoc;
+        const matchedByTenant = !assocId && user.tenantId
+            ? academies.find(a => a.tenantId === user.tenantId)?._id
+            : '';
+
+        return {
+            name: user.name || '',
+            email: user.email || '',
+            role: user.role || defaultRole,
+            sports: user.sports || [],
+            academyId: assocId || matchedByTenant || '',
+            academyName: user.academyName || '',
+            phone: user.phone || '',
+            pincode: user.pincode || '',
+            city: user.city || '',
+            state: user.state || '',
+            country: user.country || 'India',
+            password: ''
+        };
+    }
+    return {
         name: '',
         email: '',
         password: '',
-        role: 'player',
+        role: defaultRole,
         sports: [],
         academyId: '',
         academyName: '',
@@ -14,66 +37,51 @@ const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole, academies =
         pincode: '',
         city: '',
         state: '',
-        country: 'India' // Default
-    });
+        country: 'India'
+    };
+};
+
+const UserModal = (props) => {
+    if (!props.isOpen) return null;
+    const modalKey = `${props.user?._id || 'new'}-${props.currentUserRole || ''}`;
+    return <UserModalInner key={modalKey} {...props} />;
+};
+
+const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = [] }) => {
+    const [formData, setFormData] = useState(() => buildInitialFormData(user, currentUserRole, academies));
     const [showPassword, setShowPassword] = useState(false);
+    const [saving, setSaving] = useState(false);
 
     // Simple option lists for demo
     const countries = ["India", "USA", "UK", "Canada", "Australia"];
     const states = ["Karnataka", "Maharashtra", "Telangana", "Tamil Nadu", "Delhi", "Kerala", "Other"];
     const cities = ["Bangalore", "Mumbai", "Hyderabad", "Chennai", "Delhi", "Pune", "Other"];
 
-    useEffect(() => {
-        const defaultRole = currentUserRole === 'admin' ? 'referee' : 'player';
-        if (user) {
-            const firstAssoc = user.associatedAcademies?.[0]?.academy;
-            const assocId = typeof firstAssoc === 'object' ? firstAssoc?._id : firstAssoc;
-            const matchedByTenant = !assocId && user.tenantId
-                ? academies.find(a => a.tenantId === user.tenantId)?._id
-                : '';
-
-            setFormData({
-                name: user.name || '',
-                email: user.email || '',
-                role: user.role || defaultRole,
-                sports: user.sports || [],
-                academyId: assocId || matchedByTenant || '',
-                academyName: user.academyName || '',
-                phone: user.phone || '',
-                pincode: user.pincode || '',
-                city: user.city || '',
-                state: user.state || '',
-                country: user.country || 'India',
-                password: '' // Don't populate password
-            });
-        } else {
-            setFormData({
-                name: '',
-                email: '',
-                password: '',
-                role: defaultRole,
-                sports: [],
-                academyId: '',
-                academyName: '',
-                phone: '',
-                pincode: '',
-                city: '',
-                state: '',
-                country: 'India'
-            });
-        }
-    }, [user, isOpen, currentUserRole, academies]);
-
-    if (!isOpen) return null;
-
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
-    const handleSubmit = (e) => {
+    const isFormValid =
+        formData.name.trim().length > 0 &&
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) &&
+        (user
+            ? (formData.password === '' || formData.password.trim().length >= 6)
+            : formData.password.trim().length >= 6);
+
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        onSave(formData);
+        if (!isFormValid || saving) return;
+        setSaving(true);
+        try {
+            await onSave({
+                ...formData,
+                name: formData.name.trim(),
+                email: formData.email.trim()
+            });
+        } finally {
+            setSaving(false);
+        }
     };
 
     return (
@@ -230,8 +238,9 @@ const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole, academies =
                                     value={formData.password}
                                     onChange={handleChange}
                                     className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 pr-10 text-white focus:outline-none focus:border-primary/50 transition-colors"
-                                    placeholder={user ? "********" : "Enter password"}
+                                    placeholder={user ? "********" : "Enter password (min 6 chars)"}
                                     required={!user}
+                                    minLength={6}
                                 />
                                 <button
                                     type="button"
@@ -251,10 +260,12 @@ const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole, academies =
                                 onChange={handleChange}
                                 className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
                             >
-                                {/* Admin sees Referee first, and Player. Owner sees all. */}
+                                {/* Admin sees Referee & Player (and preserves existing admin role if editing an admin). Owner sees all. */}
                                 {currentUserRole === 'admin' ? (
                                     <>
                                         <option value="referee">Referee (Internal User)</option>
+                                        <option value="player">Player</option>
+                                        {user?.role === 'admin' && <option value="admin">Admin</option>}
                                     </>
                                 ) : (
                                     <>
@@ -279,9 +290,10 @@ const UserModal = ({ isOpen, onClose, onSave, user, currentUserRole, academies =
                         </button>
                         <button
                             type="submit"
-                            className="px-5 py-2 text-sm bg-primary hover:bg-[#f0e300] text-[#171717] rounded-lg font-semibold transition-colors"
+                            disabled={saving || !isFormValid}
+                            className="px-5 py-2 text-sm bg-primary hover:bg-[#f0e300] text-[#171717] rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            {user ? 'Save Changes' : 'Create User'}
+                            {saving ? 'Saving...' : (user ? 'Save Changes' : 'Create User')}
                         </button>
                     </div>
                 </form>

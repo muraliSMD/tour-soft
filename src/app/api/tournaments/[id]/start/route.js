@@ -5,6 +5,7 @@ import Match from '@/models/Match';
 import Registration from '@/models/Registration';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 
 // Ensure models are registered
 import '@/models/Match';
@@ -21,6 +22,10 @@ export async function POST(req, { params }) {
 
         const tournament = await Tournament.findById(id);
         assertTenantAccess(tournament, tenantCtx);
+
+        if (tournament.status === 'Completed') {
+            return NextResponse.json({ message: 'Cannot regenerate brackets for a completed tournament. Re-open it first.' }, { status: 400 });
+        }
 
         const registrations = await Registration.find({ tournament: id, tenantId: tournament.tenantId, status: 'approved' });
         
@@ -199,6 +204,8 @@ export async function POST(req, { params }) {
         // Update Tournament Status
         tournament.status = 'Active';
         await tournament.save();
+
+        emitLiveUpdate({ type: 'tournament-started', tournamentId: id });
 
         return NextResponse.json({ message: 'Tournament started', matches: createdMatches });
 

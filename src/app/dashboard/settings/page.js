@@ -246,7 +246,7 @@ export default function DashboardSettingsPage() {
                     </div>
 
                     <div className="flex justify-end pt-2">
-                        <Button type="submit" disabled={savingProfile} className="flex items-center gap-2">
+                        <Button type="submit" disabled={savingProfile || !profile.name.trim()} className="flex items-center gap-2">
                             <Save size={16} />
                             {savingProfile ? 'Saving...' : 'Save Profile'}
                         </Button>
@@ -296,7 +296,16 @@ export default function DashboardSettingsPage() {
                         </div>
                     </div>
                     <div className="flex justify-end pt-2">
-                        <Button type="submit" variant="secondary" disabled={savingPassword}>
+                        <Button
+                            type="submit"
+                            variant="secondary"
+                            disabled={
+                                savingPassword ||
+                                !passwords.currentPassword ||
+                                passwords.newPassword.trim().length < 6 ||
+                                passwords.newPassword !== passwords.confirmPassword
+                            }
+                        >
                             {savingPassword ? 'Updating...' : 'Update Password'}
                         </Button>
                     </div>

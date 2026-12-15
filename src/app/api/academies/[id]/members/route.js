@@ -4,6 +4,12 @@ import User from '@/models/User';
 import Academy from '@/models/Academy';
 import { protect } from '@/lib/auth';
 
+function buildAcademyLookup(id) {
+    if (id.match(/^[0-9a-fA-F]{24}$/)) return { _id: id };
+    if (id.startsWith('ten_')) return { tenantId: id };
+    return { slug: id };
+}
+
 export async function GET(request, { params }) {
   try {
     await connectDB();
@@ -18,27 +24,31 @@ export async function GET(request, { params }) {
     
     if (!user) return NextResponse.json({ success: false, error: 'Not authorized' }, { status: 401 });
 
-    const academy = await Academy.findById(id);
+    const academy = await Academy.findOne(buildAcademyLookup(id));
     if (!academy) {
         return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
     }
 
-    // Tenant isolation check: only platform owner or users locked to this academy's tenant can view staff
-    if (user.role !== 'owner' && user.tenantId && user.tenantId !== academy.tenantId) {
-        return NextResponse.json({ success: false, error: 'Forbidden: cross-tenant access denied' }, { status: 403 });
+    // Only platform owner or staff belonging to this academy's tenant can view staff list
+    if (user.role !== 'owner') {
+        if (!['admin', 'referee'].includes(user.role) || user.tenantId !== academy.tenantId) {
+            return NextResponse.json({ success: false, error: 'Forbidden: cross-tenant access denied' }, { status: 403 });
+        }
     }
+
+    const academyId = academy._id.toString();
 
     // Find users who belong to this tenant or have this academy in associatedAcademies
     const members = await User.find({
         $or: [
             { tenantId: academy.tenantId },
-            { 'associatedAcademies.academy': id }
+            { 'associatedAcademies.academy': academy._id }
         ]
     }).select('name email role tenantId associatedAcademies');
 
     // Filter the output to clean up structure
     const cleanedMembers = members.map(m => {
-        const association = m.associatedAcademies?.find(a => a.academy.toString() === id);
+        const association = m.associatedAcademies?.find(a => a.academy.toString() === academyId);
         return {
             _id: m._id,
             name: m.name,
@@ -70,14 +80,14 @@ export async function POST(request, { params }) {
         return NextResponse.json({ success: false, error: 'Not authorized' }, { status: 401 });
       }
 
-      // Verify requester is Owner/Admin of this academy
-      const academy = await Academy.findById(id);
+      // Verify requester is Owner of this academy
+      const academy = await Academy.findOne(buildAcademyLookup(id));
       if (!academy) {
           return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
       }
+      const academyId = academy._id.toString();
 
       const isOwner = academy.owner.toString() === user._id.toString();
-      const isAdmin = user.associatedAcademies.some(a => a.academy.toString() === id && a.role === 'admin');
 
       if (!isOwner) {
           return NextResponse.json({ success: false, error: 'Only the Academy Owner can add new admins' }, { status: 403 });
@@ -115,7 +125,7 @@ export async function POST(request, { params }) {
       }
 
       // Check if already a member
-      const isMember = userToInvite.associatedAcademies?.some(a => a.academy.toString() === id);
+      const isMember = userToInvite.associatedAcademies?.some(a => a.academy.toString() === academyId);
       if (isMember) {
            return NextResponse.json({ success: false, error: 'User is already a member of this academy' }, { status: 400 });
       }
@@ -124,7 +134,7 @@ export async function POST(request, { params }) {
       const updateData = {
           $push: {
               associatedAcademies: {
-                  academy: id,
+                  academy: academy._id,
                   role: role || 'admin'
               }
           }
@@ -167,7 +177,7 @@ export async function DELETE(request, { params }) {
         }
 
         // 1. Verify Requestor Permissions (Must be Owner of Academy)
-        const academy = await Academy.findById(id);
+        const academy = await Academy.findOne(buildAcademyLookup(id));
         if (!academy) {
             return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
         }
@@ -194,7 +204,7 @@ export async function DELETE(request, { params }) {
 
         await User.findByIdAndUpdate(userId, {
             $pull: {
-                associatedAcademies: { academy: id }
+                associatedAcademies: { academy: academy._id }
             }
         });
 

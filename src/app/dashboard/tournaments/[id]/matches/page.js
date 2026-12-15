@@ -8,6 +8,7 @@ import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
 import Link from 'next/link';
 import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
+import { popup } from '@/store/usePopupStore';
 
 export default function TournamentMatchesPage() {
     const params = useParams();
@@ -25,6 +26,7 @@ export default function TournamentMatchesPage() {
 
     const [referees, setReferees] = useState([]);
     const [registeredTeams, setRegisteredTeams] = useState([]);
+    const [creatingMatch, setCreatingMatch] = useState(false);
 
     useEffect(() => {
         const fetchData = async () => {
@@ -35,9 +37,10 @@ export default function TournamentMatchesPage() {
                     if (user?.role === 'owner' || user?.role === 'admin') {
                         const { default: api } = await import('@/lib/axios');
 
-                        // Fetch Registrations (Teams) for manual match creation
+                        // Fetch Registrations (Approved Teams only) for manual match creation
                         const regResponse = await api.get(`/tournaments/${params.id}/registrations`);
-                        setRegisteredTeams(Array.isArray(regResponse.data) ? regResponse.data : []);
+                        const regs = Array.isArray(regResponse.data) ? regResponse.data : [];
+                        setRegisteredTeams(regs.filter(r => r.status === 'approved'));
 
                         // Fetch Referees
                         const userResponse = await api.get('/users');
@@ -56,17 +59,32 @@ export default function TournamentMatchesPage() {
     const canManageMatches = user?.role === 'owner' || user?.role === 'admin';
     const isReferee = user?.role === 'referee';
 
+    const canCreateMatch =
+        registeredTeams.length >= 2 &&
+        Boolean(formData.team1) &&
+        Boolean(formData.team2) &&
+        formData.team1 !== formData.team2 &&
+        Number(formData.matchNumber) >= 1 &&
+        Number(formData.targetScore) >= 1;
+
     const handleCreateMatch = async (e) => {
         e.preventDefault();
+        if (!canCreateMatch || creatingMatch) return;
+        setCreatingMatch(true);
         try {
             await createMatch({
                 tournament: params.id,
-                ...formData
+                ...formData,
+                matchNumber: Number(formData.matchNumber),
+                targetScore: Number(formData.targetScore)
             });
             setShowCreateForm(false);
             setFormData({ matchNumber: matches.length + 2, team1: '', team2: '', targetScore: 20 });
         } catch (error) {
             console.error('Error creating match:', error);
+            popup.error(error.response?.data?.message || 'Failed to create match');
+        } finally {
+            setCreatingMatch(false);
         }
     };
 
@@ -89,7 +107,7 @@ export default function TournamentMatchesPage() {
             setDeleteModal({ isOpen: false, id: null });
         } catch (error) {
             console.error('Error deleting match:', error);
-            alert('Failed to delete match');
+            popup.error(error.response?.data?.message || 'Failed to delete match');
         }
     };
 
@@ -109,7 +127,11 @@ export default function TournamentMatchesPage() {
                     <p className="text-text-muted">Manage tournament matches</p>
                 </div>
                 {canManageMatches && (
-                    <Button onClick={() => setShowCreateForm(!showCreateForm)}>
+                    <Button
+                        onClick={() => setShowCreateForm(!showCreateForm)}
+                        disabled={!showCreateForm && registeredTeams.length < 2}
+                        title={registeredTeams.length < 2 ? 'Add and approve at least 2 teams before creating a match' : ''}
+                    >
                         {showCreateForm ? 'Cancel' : '+ Create Match'}
                     </Button>
                 )}
@@ -132,8 +154,9 @@ export default function TournamentMatchesPage() {
                                 <label className="block text-sm font-medium text-text-muted mb-1.5">Match Number</label>
                                 <input
                                     type="number"
+                                    min={1}
                                     value={formData.matchNumber}
-                                    onChange={(e) => setFormData({ ...formData, matchNumber: parseInt(e.target.value) })}
+                                    onChange={(e) => setFormData({ ...formData, matchNumber: e.target.value })}
                                     className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white"
                                     required
                                 />
@@ -142,8 +165,9 @@ export default function TournamentMatchesPage() {
                                 <label className="block text-sm font-medium text-text-muted mb-1.5">Target Score</label>
                                 <input
                                     type="number"
+                                    min={1}
                                     value={formData.targetScore}
-                                    onChange={(e) => setFormData({ ...formData, targetScore: parseInt(e.target.value) })}
+                                    onChange={(e) => setFormData({ ...formData, targetScore: e.target.value })}
                                     className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white"
                                     required
                                 />
@@ -194,7 +218,9 @@ export default function TournamentMatchesPage() {
                                 </select>
                             </div>
                         </div>
-                        <Button type="submit">Create Match</Button>
+                        <Button type="submit" disabled={!canCreateMatch || creatingMatch}>
+                            {creatingMatch ? 'Creating...' : 'Create Match'}
+                        </Button>
                     </form>
                 </Card>
             )}
@@ -292,15 +318,13 @@ export default function TournamentMatchesPage() {
                                     </Button>
                                 )}
                                 {match.referee && match.referee._id === user?._id && (
-                                    <Link href={`/dashboard/tournaments/${params.id}/matches/${match._id}/score`}>
+                                    <Link href={`/dashboard/matches/${match._id}/score`}>
                                         <Button size="sm">Score Match</Button>
                                     </Link>
                                 )}
-                                {match.status !== 'completed' && (
-                                    <Link href={`/dashboard/tournaments/${params.id}/matches/${match._id}`}>
-                                        <Button variant="secondary" size="sm">View Details</Button>
-                                    </Link>
-                                )}
+                                <Link href={`/dashboard/tournaments/${params.id}/matches/${match._id}`}>
+                                    <Button variant="secondary" size="sm">View Details</Button>
+                                </Link>
                             </div>
                         </div>
                     </Card>

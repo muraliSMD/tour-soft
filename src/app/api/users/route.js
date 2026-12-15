@@ -20,9 +20,14 @@ export async function GET(req) {
 
         let query = {};
         if (user.role !== 'owner') {
-            query.role = { $ne: 'owner' };
-        }
-        if (roleFilter) {
+            if (roleFilter && roleFilter !== 'owner') {
+                query.role = roleFilter;
+            } else if (roleFilter === 'owner') {
+                return NextResponse.json([]);
+            } else {
+                query.role = { $ne: 'owner' };
+            }
+        } else if (roleFilter) {
             query.role = roleFilter;
         }
         if (createdByFilter) {
@@ -72,7 +77,17 @@ export async function POST(req) {
             state,
             country
         } = body;
-        const normalizedEmail = email?.toLowerCase();
+        if (!name || typeof name !== 'string' || !name.trim()) {
+            return NextResponse.json({ message: 'Name is required' }, { status: 400 });
+        }
+        if (!email || typeof email !== 'string' || !email.trim()) {
+            return NextResponse.json({ message: 'Email is required' }, { status: 400 });
+        }
+        if (!password || typeof password !== 'string' || password.length < 6) {
+            return NextResponse.json({ message: 'Password must be at least 6 characters' }, { status: 400 });
+        }
+
+        const normalizedEmail = email.trim().toLowerCase();
 
         const userExists = await User.findOne({ email: normalizedEmail });
         if (userExists) {
@@ -80,8 +95,8 @@ export async function POST(req) {
         }
 
         const requestedRole = role || 'player';
-        if (user.role !== 'owner' && requestedRole === 'owner') {
-            return NextResponse.json({ message: 'Not authorized to create owner accounts' }, { status: 403 });
+        if (user.role !== 'owner' && (requestedRole === 'owner' || requestedRole === 'admin')) {
+            return NextResponse.json({ message: 'Not authorized to create owner or admin accounts' }, { status: 403 });
         }
 
         const salt = await bcrypt.genSalt(10);
@@ -139,7 +154,13 @@ export async function POST(req) {
 
     } catch (error) {
         console.error('Error creating user:', error);
-        const status = error instanceof TenantError ? error.status : 500;
-        return NextResponse.json({ message: error.message || 'Server error' }, { status });
+        const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
+        return NextResponse.json({ message: status === 500 ? 'Server error' : error.message }, { status });
     }
 }

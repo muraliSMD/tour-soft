@@ -57,10 +57,46 @@ const useAuthStore = create((set) => ({
         set({ activeTenantId: tenantId || null, activeTenantSlug: slug || null });
     },
 
+    setAuthUser: (userData) => {
+        if (!userData) return;
+        const nextSlug = userData.role === 'player'
+            ? (userData.academySlug || getPlayerSlug(userData.name))
+            : (userData.academySlug || null);
+
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('user', JSON.stringify(userData));
+            if (userData.tenantId) {
+                localStorage.setItem('activeTenantId', userData.tenantId);
+            } else {
+                localStorage.removeItem('activeTenantId');
+            }
+            if (nextSlug) {
+                localStorage.setItem('activeTenantSlug', nextSlug);
+            } else {
+                localStorage.removeItem('activeTenantSlug');
+            }
+        }
+
+        set({
+            user: userData,
+            activeTenantId: userData.tenantId || null,
+            activeTenantSlug: nextSlug,
+            isSuccess: true,
+            isError: false,
+            isLoading: false,
+            message: ''
+        });
+    },
+
     register: async (userData) => {
         set({ isLoading: true, isError: false, message: '' });
         try {
             const response = await api.post('/auth/register', userData);
+            if (response.data?.requiresVerification) {
+                // Account will only be created after the player clicks the verification link
+                set({ isLoading: false, isError: false, isSuccess: false, message: '' });
+                return response.data;
+            }
             if (response.data) {
                 localStorage.setItem('user', JSON.stringify(response.data));
                 if (response.data.tenantId) {
@@ -89,6 +125,17 @@ const useAuthStore = create((set) => ({
         }
     },
 
+    updateUser: (updates) => {
+        set((state) => {
+            if (!state.user) return state;
+            const updatedUser = { ...state.user, ...updates };
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('user', JSON.stringify(updatedUser));
+            }
+            return { user: updatedUser };
+        });
+    },
+
     login: async (userData) => {
         set({ isLoading: true, isError: false, message: '' });
         try {
@@ -96,7 +143,7 @@ const useAuthStore = create((set) => ({
             if (response.data) {
                 localStorage.setItem('user', JSON.stringify(response.data));
                 const nextTenantId = response.data.role === 'owner'
-                    ? (localStorage.getItem('activeTenantId') || null)
+                    ? null
                     : (response.data.tenantId || null);
 
                 if (nextTenantId) {
@@ -106,7 +153,7 @@ const useAuthStore = create((set) => ({
                 }
 
                 const nextSlug = response.data.role === 'owner'
-                    ? (localStorage.getItem('activeTenantSlug') || response.data.academySlug || 'platform')
+                    ? (response.data.academySlug || 'platform')
                     : (response.data.academySlug || (response.data.role === 'player' ? getPlayerSlug(response.data.name) : null));
 
                 if (nextSlug) {
@@ -132,10 +179,20 @@ const useAuthStore = create((set) => ({
     },
 
     logout: () => {
-        localStorage.removeItem('user');
-        localStorage.removeItem('activeTenantId');
-        localStorage.removeItem('activeTenantSlug');
-        set({ user: null, activeTenantId: null, activeTenantSlug: null });
+        if (typeof window !== 'undefined') {
+            localStorage.removeItem('user');
+            localStorage.removeItem('activeTenantId');
+            localStorage.removeItem('activeTenantSlug');
+        }
+        set({
+            user: null,
+            activeTenantId: null,
+            activeTenantSlug: null,
+            isError: false,
+            isSuccess: false,
+            isLoading: false,
+            message: ''
+        });
     }
 }));
 

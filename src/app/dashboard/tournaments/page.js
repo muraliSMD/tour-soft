@@ -20,14 +20,25 @@ export default function TournamentsListPage() {
         return <Loader fullScreen text="Loading tournaments..." />;
     }
 
+    const isOwner = user?.role === 'owner';
+    const visibleTournaments = isOwner
+        ? tournaments.filter((t) => t.status !== 'Completed')
+        : tournaments;
+
     return (
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-white">My Tournaments</h1>
-                    <p className="text-text-muted">Manage your upcoming and past events.</p>
+                    <h1 className="text-2xl font-bold text-white">
+                        {isOwner ? 'Upcoming Tournaments' : 'My Tournaments'}
+                    </h1>
+                    <p className="text-text-muted">
+                        {isOwner
+                            ? 'Monitor upcoming and live tournaments hosted across academies.'
+                            : 'Manage your upcoming and past events.'}
+                    </p>
                 </div>
-                {user?.role !== 'referee' && (
+                {user?.role !== 'referee' && !isOwner && (
                     <Link href="/dashboard/tournaments/create">
                         <Button>+ Create Tournament</Button>
                     </Link>
@@ -35,7 +46,7 @@ export default function TournamentsListPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-4">
-                {tournaments.length === 0 ? (
+                {visibleTournaments.length === 0 ? (
                     <Card className="p-12 text-center flex flex-col items-center justify-center">
                         <div className="w-16 h-16 bg-surface-highlight rounded-full flex items-center justify-center mb-4 text-text-muted">
                             <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -43,15 +54,19 @@ export default function TournamentsListPage() {
                             </svg>
                         </div>
                         <h3 className="text-xl font-medium text-white mb-2">No Tournaments found</h3>
-                        <p className="text-text-muted mb-6">Get started by creating your first tournament.</p>
-                        {user?.role !== 'referee' && (
+                        <p className="text-text-muted mb-6">
+                            {isOwner
+                                ? 'No upcoming tournaments have been posted by academies yet.'
+                                : 'Get started by creating your first tournament.'}
+                        </p>
+                        {user?.role !== 'referee' && !isOwner && (
                             <Link href="/dashboard/tournaments/create">
                                 <Button>Create Tournament</Button>
                             </Link>
                         )}
                     </Card>
                 ) : (
-                    tournaments.map((t) => (
+                    visibleTournaments.map((t) => (
                         <Card key={t._id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:border-primary/50 transition-colors">
                             <div className="flex items-center gap-4">
                                 <div className="w-12 h-12 rounded-lg bg-surface-highlight flex items-center justify-center text-lg font-bold text-primary">
@@ -59,14 +74,26 @@ export default function TournamentsListPage() {
                                 </div>
                                 <div>
                                     <h3 className="text-lg font-semibold text-white group-hover:text-primary transition-colors">
-                                        <Link href={`/dashboard/tournaments/${t._id}`} className="focus:outline-none">
+                                        <Link href={isOwner ? `/tournaments/${t._id}` : `/dashboard/tournaments/${t._id}`} className="focus:outline-none">
                                             {t.title}
                                         </Link>
                                     </h3>
-                                    <div className="flex items-center gap-3 text-sm text-text-muted">
-                                        <span>{t.game}</span>
+                                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-sm text-text-muted">
+                                        {t.academy?.name && (
+                                            <>
+                                                <span className="text-primary font-medium">{t.academy.name}</span>
+                                                <span className="w-1 h-1 rounded-full bg-white/20"></span>
+                                            </>
+                                        )}
+                                        <span>{t.game}{t.event ? ` • ${t.event}` : ''}</span>
                                         <span className="w-1 h-1 rounded-full bg-white/20"></span>
                                         <span>{t.maxParticipants} max</span>
+                                        {t.startDate && (
+                                            <>
+                                                <span className="w-1 h-1 rounded-full bg-white/20"></span>
+                                                <span>{new Date(t.startDate).toLocaleDateString('en-IN')}</span>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -77,10 +104,10 @@ export default function TournamentsListPage() {
                                     t.status === 'Draft' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
                                     'bg-white/5 text-text-muted border-white/10'
                                 }`}>
-                                    {t.status}
+                                    {t.status === 'Draft' ? 'Open' : t.status}
                                 </span>
-                                <Link href={`/dashboard/tournaments/${t._id}`}>
-                                    <Button variant="secondary" size="sm">Manage</Button>
+                                <Link href={isOwner ? `/tournaments/${t._id}` : `/dashboard/tournaments/${t._id}`}>
+                                    <Button variant="secondary" size="sm">{isOwner ? 'View' : 'Manage'}</Button>
                                 </Link>
                             </div>
                         </Card>

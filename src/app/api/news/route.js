@@ -44,12 +44,16 @@ function parseRssItems(xml = '') {
         const summary = decodeEntities(descMatch?.[1] || '');
 
         if (cleanTitle && link) {
+            const parsedDate = pubDate ? new Date(pubDate) : null;
+            const publishedAt = parsedDate && !Number.isNaN(parsedDate.getTime())
+                ? parsedDate.toISOString()
+                : new Date().toISOString();
             items.push({
                 id: Buffer.from(link).toString('base64').slice(0, 24),
                 title: cleanTitle,
                 link,
                 source,
-                publishedAt: pubDate ? new Date(pubDate).toISOString() : new Date().toISOString(),
+                publishedAt,
                 summary: summary && summary !== rawTitle ? summary.slice(0, 220) : ''
             });
         }

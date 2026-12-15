@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import useRegistrationStore from '@/store/useRegistrationStore';
 import useAuthStore from '@/store/useAuthStore';
 import useTournamentStore from '@/store/useTournamentStore';
+import { popup } from '@/store/usePopupStore';
 
 export default function TournamentRegisterPage() {
     const params = useParams();
@@ -48,10 +49,11 @@ export default function TournamentRegisterPage() {
         e.preventDefault();
         try {
             await registerTeam(params.id, formData);
-            alert('Registration submitted successfully! Awaiting admin approval.');
+            await popup.success('Registration submitted successfully! Awaiting admin approval.', 'Registration Submitted');
             router.push('/dashboard/tournaments');
         } catch (error) {
             console.error('Registration error:', error);
+            popup.error(error.response?.data?.message || 'Registration failed');
         }
     };
 
@@ -165,7 +167,7 @@ export default function TournamentRegisterPage() {
                         <li>1. Submit your registration</li>
                         <li>2. Wait for admin approval</li>
                         <li>3. Complete payment (manual or online)</li>
-                        <li>4. You're all set!</li>
+                        <li>4. You&apos;re all set!</li>
                     </ul>
                 </Card>
 

@@ -7,6 +7,7 @@ import Loader from '@/components/ui/Loader';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useAuthStore from '@/store/useAuthStore';
+import { popup } from '@/store/usePopupStore';
 
 export default function PublicRegistrationPage() {
     const params = useParams();
@@ -90,18 +91,31 @@ export default function PublicRegistrationPage() {
         }
     };
 
+    const canCreateAccount =
+        formData.email.trim().length > 0 &&
+        formData.player1.trim().length > 0 &&
+        formData.password.trim().length >= 6;
+
     const handleCreateAccount = async () => {
+        if (!canCreateAccount || isSubmitting) return;
         setIsSubmitting(true);
         try {
             const { default: api } = await import('@/lib/axios');
             const res = await api.post('/auth/register', {
-                name: formData.player1,
-                email: formData.email,
-                password: formData.password
+                name: formData.player1.trim(),
+                email: formData.email.trim(),
+                password: formData.password,
+                redirectUrl: `/register/${params.id}`
             });
             
-            // Success! 
-            // We should ideally log them in. The register API returns a token.
+            if (res.data?.requiresVerification) {
+                popup.info(
+                    res.data.message || `A verification link has been sent to ${formData.email.trim()}. Please verify your email first, then return here to complete registration.`,
+                    'Verify Your Email'
+                );
+                return;
+            }
+
             if (res.data.token && typeof window !== 'undefined') {
                 localStorage.setItem('user', JSON.stringify(res.data));
                 setCreatedUserId(res.data._id);
@@ -109,7 +123,7 @@ export default function PublicRegistrationPage() {
             }
         } catch (error) {
             console.error(error);
-            alert(error.response?.data?.message || 'Failed to create account');
+            popup.error(error.response?.data?.message || 'Failed to create account');
         } finally {
             setIsSubmitting(false);
         }
@@ -122,26 +136,34 @@ export default function PublicRegistrationPage() {
         });
     };
 
+    const isRegisterValid =
+        tournament?.status === 'Draft' &&
+        formData.teamName.trim().length > 0 &&
+        formData.player1.trim().length > 0 &&
+        formData.phone.trim().length > 0 &&
+        formData.city.trim().length > 0;
+
     const handleRegister = async (e) => {
         e.preventDefault();
+        if (!isRegisterValid || isSubmitting) return;
         setIsSubmitting(true);
         setError('');
 
         try {
             const teamMembers = [
-                { name: formData.player1, phone: formData.phone, email: user?.email || formData.email }
+                { name: formData.player1.trim(), phone: formData.phone.trim(), email: user?.email || formData.email.trim() }
             ];
-            if (formData.player2) {
-                teamMembers.push({ name: formData.player2, phone: formData.phone });
+            if (formData.player2.trim()) {
+                teamMembers.push({ name: formData.player2.trim(), phone: formData.phone.trim() });
             }
 
             const payload = {
                 tournamentId: params.id,
-                teamName: formData.teamName,
+                teamName: formData.teamName.trim(),
                 teamMembers,
-                city: formData.city,
-                phone: formData.phone,
-                email: user?.email || formData.email,
+                city: formData.city.trim(),
+                phone: formData.phone.trim(),
+                email: user?.email || formData.email.trim(),
                 userId: user?._id || createdUserId
             };
 
@@ -331,11 +353,11 @@ export default function PublicRegistrationPage() {
                                                 type="button"
                                                 className="w-full"
                                                 onClick={handleCreateAccount}
-                                                disabled={isSubmitting}
+                                                disabled={isSubmitting || !canCreateAccount}
                                              >
                                                 {isSubmitting ? 'Creating Account...' : 'Create Account & Continue'}
                                              </Button>
-                                             <p className="text-xs text-text-muted mt-1">We'll create an account for you first.</p>
+                                             <p className="text-xs text-text-muted mt-1">We&apos;ll create an account for you first.</p>
                                         </div>
                                     )}
                                 </div>
@@ -410,7 +432,7 @@ export default function PublicRegistrationPage() {
                                 </div>
 
                                 <div className="pt-4">
-                                    <Button className="w-full" size="lg" disabled={isSubmitting}>
+                                    <Button className="w-full" size="lg" disabled={isSubmitting || !isRegisterValid}>
                                         {isSubmitting ? 'Registering...' : `Register Team ${tournament.entryFee ? `(₹${tournament.entryFee})` : '(Free)'}`}
                                     </Button>
                                 </div>

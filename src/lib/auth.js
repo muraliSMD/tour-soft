@@ -36,9 +36,16 @@ export const protect = async (req) => {
          throw new Error('Not authorized, user not found');
       }
 
+      if (user.isActive === false) {
+         throw new Error('Not authorized, account is disabled');
+      }
+
       return user;
     } catch (error) {
       console.error(error);
+      if (error.message?.includes('account is disabled')) {
+        throw error;
+      }
       throw new Error('Not authorized, token failed');
     }
   }

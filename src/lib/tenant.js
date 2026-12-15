@@ -43,7 +43,8 @@ export async function resolveTenantContext(req, user, options = {}) {
     const rawHeader = req?.headers?.get?.('x-tenant-id')?.trim() || null;
     const rawQuery = req?.url ? new URL(req.url).searchParams.get('tenantId')?.trim() || null : null;
     const sanitizeTenant = (val) => (!val || val === 'undefined' || val === 'null' ? null : val);
-    const requestedTenantId = sanitizeTenant(rawHeader) || sanitizeTenant(rawQuery);
+    // Prefer explicit query param (?tenantId=) over default X-Tenant-Id header
+    const requestedTenantId = sanitizeTenant(rawQuery) || sanitizeTenant(rawHeader);
 
     // Platform Owner: can switch tenant context via header/query/explicitAcademyId
     if (user.role === 'owner') {
@@ -116,8 +117,8 @@ export async function resolveTenantContext(req, user, options = {}) {
         return { tenantId: lockedTenantId, academy, isPlatformOwner: false };
     }
 
-    // Player: not bound to a single tenant
-    return { tenantId: requestedTenantId, academy: null, isPlatformOwner: false };
+    // Player: not bound to a single tenant and cannot spoof arbitrary tenantId
+    return { tenantId: null, academy: null, isPlatformOwner: false };
 }
 
 /**

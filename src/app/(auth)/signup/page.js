@@ -3,16 +3,27 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Mail, ExternalLink, RefreshCw } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
 import useAuthStore from '@/store/useAuthStore';
+import { getDashboardBase } from '@/lib/routes';
 
 export default function SignupPage() {
   const router = useRouter();
-  const { register, isLoading, isError, isSuccess, message, user } = useAuthStore();
+  const { register, isLoading, isError, isSuccess, message, user, activeTenantSlug } = useAuthStore();
+  const [redirectUrl] = useState(() => {
+      if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const redirect = params.get('redirect');
+          if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) {
+              return redirect;
+          }
+      }
+      return null;
+  });
 
   const [formData, setFormData] = useState({
       name: '',
@@ -25,12 +36,23 @@ export default function SignupPage() {
   const [passwordError, setPasswordError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [verificationState, setVerificationState] = useState(null); // { email, message, emailSent, devVerificationUrl }
+  const [resending, setResending] = useState(false);
+
+  const isSignupValid =
+      name.trim().length > 0 &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) &&
+      password.trim().length >= 6 &&
+      password === confirmPassword &&
+      acceptedTerms;
 
   useEffect(() => {
-    if (user || isSuccess) {
-        router.push('/dashboard');
+    if (user) {
+        const target = redirectUrl || getDashboardBase(user, activeTenantSlug);
+        router.push(target);
     }
-  }, [user, isSuccess, router]);
+  }, [user, router, redirectUrl, activeTenantSlug]);
 
   const onChange = (e) => {
       setFormData((prevState) => ({
@@ -48,14 +70,115 @@ export default function SignupPage() {
           return;
       }
       
-      await register({ name, email, password });
+      try {
+          const result = await register({
+              name: name.trim(),
+              email: email.trim(),
+              password,
+              redirectUrl: redirectUrl || ''
+          });
+          if (result?.requiresVerification) {
+              setVerificationState({
+                  email: result.email || email.trim().toLowerCase(),
+                  message: result.message,
+                  emailSent: result.emailSent,
+                  devVerificationUrl: result.devVerificationUrl
+              });
+          }
+      } catch {
+          // Error message is already stored in useAuthStore
+      }
   };
+
+  const handleResend = async () => {
+      if (resending) return;
+      setResending(true);
+      try {
+          const result = await register({
+              name: name.trim(),
+              email: email.trim(),
+              password,
+              redirectUrl: redirectUrl || ''
+          });
+          if (result?.requiresVerification) {
+              setVerificationState({
+                  email: result.email || email.trim().toLowerCase(),
+                  message: result.message,
+                  emailSent: result.emailSent,
+                  devVerificationUrl: result.devVerificationUrl
+              });
+          }
+      } catch {
+          // Error stored in useAuthStore
+      } finally {
+          setResending(false);
+      }
+  };
+
+  if (verificationState) {
+      return (
+          <Card className="p-8 backdrop-blur-xl bg-surface/80 border-white/10 shadow-2xl text-center space-y-5">
+              <div className="w-14 h-14 rounded-full bg-primary/15 border border-primary/35 text-primary flex items-center justify-center mx-auto">
+                  <Mail size={28} />
+              </div>
+              <div>
+                  <h1 className="text-2xl font-bold text-white">Verify Your Email</h1>
+                  <p className="text-sm text-text-muted mt-2 leading-relaxed">
+                      {verificationState.emailSent ? (
+                          <>
+                              We&apos;ve sent a verification link to{' '}
+                              <span className="text-white font-semibold">{verificationState.email}</span>.
+                              Click the link in your email to verify and complete creating your player account.
+                          </>
+                      ) : (
+                          verificationState.message
+                      )}
+                  </p>
+              </div>
+
+              {verificationState.devVerificationUrl && (
+                  <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/30 text-left space-y-2">
+                      <p className="text-xs font-semibold text-primary">
+                          Development Preview (Email provider not configured in .env yet)
+                      </p>
+                      <a
+                          href={verificationState.devVerificationUrl}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-primary/20 hover:bg-primary/30 border border-primary/40 px-3 py-2 rounded-lg transition-colors"
+                      >
+                          <ExternalLink size={14} />
+                          Click Here to Verify Email &amp; Create Account
+                      </a>
+                  </div>
+              )}
+
+              <div className="pt-2 flex flex-col gap-2.5">
+                  <Button
+                      type="button"
+                      variant="secondary"
+                      className="w-full justify-center"
+                      onClick={handleResend}
+                      disabled={resending}
+                  >
+                      <RefreshCw size={15} className={`mr-1.5 ${resending ? 'animate-spin' : ''}`} />
+                      {resending ? 'Resending Link...' : 'Resend Verification Link'}
+                  </Button>
+                  <button
+                      type="button"
+                      onClick={() => setVerificationState(null)}
+                      className="text-xs text-text-muted hover:text-white transition-colors py-1 cursor-pointer"
+                  >
+                      Use a different email address
+                  </button>
+              </div>
+          </Card>
+      );
+  }
 
   return (
     <Card className="p-8 backdrop-blur-xl bg-surface/80 border-white/10 shadow-2xl">
       <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold text-white">Create an Player Account</h1>
-        <p className="text-text-muted mt-2">Start seeing upcoming tournamnets and players list </p>
+        <h1 className="text-2xl font-bold text-white">Create a Player Account</h1>
+        <p className="text-text-muted mt-2">Start exploring upcoming tournaments and players list</p>
       </div>
 
       {(isError || passwordError) && (
@@ -129,20 +252,30 @@ export default function SignupPage() {
         />
 
         <div className="flex items-center gap-2 text-sm text-text-muted py-2">
-            <input type="checkbox" className="rounded border-white/10 bg-background/50 text-primary focus:ring-primary" id="terms" required />
+            <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                className="rounded border-white/10 bg-background/50 text-primary focus:ring-primary"
+                id="terms"
+                required
+            />
             <label htmlFor="terms">
                 I agree to the <Link href="#" className="text-primary hover:text-white">Terms of Service</Link> and <Link href="#" className="text-primary hover:text-white">Privacy Policy</Link>
             </label>
         </div>
 
-        <Button className="w-full" disabled={isLoading}>
+        <Button className="w-full" disabled={isLoading || !isSignupValid}>
             {isLoading ? <Loader size="small" /> : 'Create Account'}
         </Button>
       </form>
 
        <p className="mt-8 text-center text-sm text-text-muted">
         Already have an account?{' '}
-        <Link href="/login" className="font-medium text-primary hover:text-primary-glow transition-colors">
+        <Link
+            href={redirectUrl ? `/login?redirect=${encodeURIComponent(redirectUrl)}` : '/login'}
+            className="font-medium text-primary hover:text-primary-glow transition-colors"
+        >
             Sign in
         </Link>
       </p>

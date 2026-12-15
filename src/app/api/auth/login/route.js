@@ -15,8 +15,11 @@ export async function POST(req) {
         await connectDB();
         
         const body = await req.json();
-        const { email, password } = body;
-        const normalizedEmail = email.toLowerCase();
+        const { email, password } = body || {};
+        if (!email || typeof email !== 'string' || !password || typeof password !== 'string') {
+            return NextResponse.json({ message: 'Email and password are required' }, { status: 400 });
+        }
+        const normalizedEmail = email.trim().toLowerCase();
         
         const user = await User.findOne({ email: normalizedEmail });
 
