@@ -5,6 +5,7 @@ import Tournament from '@/models/Tournament';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
+import { startOrResumeTimer, pauseTimer } from '@/lib/matchTimer';
 
 // PUT /api/matches/[id]/undo - Undo the last scored point
 export async function PUT(req, { params }) {
@@ -37,15 +38,17 @@ export async function PUT(req, { params }) {
             match.team2.score -= 1;
         }
 
-        // If match was completed, reopen it to in-progress (and reopen tournament if it was the Final)
+        // If match was completed, reopen it to in-progress & resume timer
         if (match.status === 'completed') {
             match.status = 'in-progress';
             match.winner = null;
+            startOrResumeTimer(match, new Date());
             if (match.group === 'Final') {
                 await Tournament.updateOne({ _id: match.tournament }, { $set: { status: 'Active' } });
             }
         } else if (match.team1.score === 0 && match.team2.score === 0) {
             match.status = 'pending';
+            pauseTimer(match, new Date());
         }
 
         await match.save();

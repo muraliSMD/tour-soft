@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
+import MatchTimer from '@/components/match/MatchTimer';
 import {
     Trophy,
     Calendar,
@@ -243,17 +244,22 @@ export default function HomeTournamentsSection() {
                                                                 </div>
                                                             </div>
 
-                                                            <div className="mt-3 pt-2.5 border-t border-white/5 flex items-center justify-between text-[11px]">
-                                                                <span className="text-text-muted">
-                                                                    Target: {m.targetScore || 21} pts
-                                                                </span>
+                                                            <div className="mt-3 pt-2.5 border-t border-white/5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                                                <div className="flex items-center gap-2">
+                                                                    <span className="text-text-muted">
+                                                                        Target: {m.targetScore || 21} pts
+                                                                    </span>
+                                                                    <MatchTimer match={m} compact />
+                                                                </div>
                                                                 {isDone && winnerName ? (
                                                                     <span className="inline-flex items-center gap-1 text-green-400 font-semibold truncate max-w-[65%]">
                                                                         <Award className="w-3.5 h-3.5 shrink-0" />
                                                                         Winner: {winnerName}
                                                                     </span>
                                                                 ) : (
-                                                                    <span className="text-red-400 font-medium">In Progress</span>
+                                                                    <span className={m.timerRunning ? 'text-red-400 font-medium' : 'text-yellow-400 font-medium'}>
+                                                                        {m.timerRunning ? 'In Progress' : 'Paused'}
+                                                                    </span>
                                                                 )}
                                                             </div>
                                                         </div>

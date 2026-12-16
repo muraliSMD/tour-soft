@@ -5,6 +5,7 @@ import Tournament from '@/models/Tournament';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
+import { startOrResumeTimer, stopTimerOnComplete } from '@/lib/matchTimer';
 
 export async function PUT(req, { params }) {
     try {
@@ -31,9 +32,12 @@ export async function PUT(req, { params }) {
             return NextResponse.json({ message: 'You are not assigned to this match' }, { status: 403 });
         }
 
-        // Update status to in-progress if it's pending
+        // Update status to in-progress and ensure timer is running
         if (match.status === 'pending') {
             match.status = 'in-progress';
+        }
+        if (!match.timerRunning) {
+            startOrResumeTimer(match, new Date());
         }
 
         // Increment score
@@ -56,9 +60,11 @@ export async function PUT(req, { params }) {
         if (match.team1.score >= match.targetScore) {
             match.status = 'completed';
             match.winner = 'team1';
+            stopTimerOnComplete(match, new Date());
         } else if (match.team2.score >= match.targetScore) {
             match.status = 'completed';
             match.winner = 'team2';
+            stopTimerOnComplete(match, new Date());
         }
 
         await match.save();

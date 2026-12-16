@@ -10,6 +10,7 @@ import Button from '@/components/ui/Button';
 import Loader from '@/components/ui/Loader';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import BracketViewer from '@/components/tournament/BracketViewer';
+import MatchTimer from '@/components/match/MatchTimer';
 import { Trophy, Award, RefreshCw, Users, GitBranch, Radio } from 'lucide-react';
 
 export default function PublicTournamentPage() {
@@ -391,6 +392,7 @@ function MatchCard({ match, simple, getTeamMembers }) {
                         Match #{match.matchNumber} • {match.group || `Round ${match.round || 1}`}
                     </span>
                     <div className="flex items-center gap-2">
+                        <MatchTimer match={match} compact />
                         <span>Target: {match.targetScore || 21} pts</span>
                         <span className={`px-2 py-0.5 rounded-full uppercase border font-bold text-[10px] ${
                             isLive ? 'bg-red-500/15 text-red-400 border-red-500/30 animate-pulse' :

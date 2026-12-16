@@ -27,6 +27,16 @@ const pendingRegistrationSchema = mongoose.Schema({
         type: String,
         default: ''
     },
+    academyId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Academy',
+        default: null
+    },
+    academyName: {
+        type: String,
+        trim: true,
+        default: ''
+    },
     expiresAt: {
         type: Date,
         required: true,

@@ -3,7 +3,9 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
+import Academy from '@/models/Academy';
 import PendingRegistration from '@/models/PendingRegistration';
+import mongoose from 'mongoose';
 import { generateToken, protect } from '@/lib/auth';
 import { resolveTenantContext } from '@/lib/tenant';
 import { getPlayerSlug } from '@/lib/routes';
@@ -29,7 +31,7 @@ export async function POST(req) {
         await connectDB();
 
         const body = await req.json();
-        const { name, email, password, role, sports, tenantId: bodyTenantId, redirectUrl } = body || {};
+        const { name, email, password, role, sports, tenantId: bodyTenantId, redirectUrl, academyId, academyName } = body || {};
 
         const cleanName = typeof name === 'string' ? name.trim() : '';
         const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -118,6 +120,17 @@ export async function POST(req) {
                 ? redirectUrl
                 : '';
 
+        // Optional academy association for player signup
+        let resolvedAcademyId = null;
+        let resolvedAcademyName = typeof academyName === 'string' ? academyName.trim() : '';
+        if (academyId && mongoose.Types.ObjectId.isValid(academyId)) {
+            const foundAcademy = await Academy.findById(academyId).select('_id name');
+            if (foundAcademy) {
+                resolvedAcademyId = foundAcademy._id;
+                resolvedAcademyName = foundAcademy.name;
+            }
+        }
+
         await PendingRegistration.findOneAndUpdate(
             { email: normalizedEmail },
             {
@@ -126,6 +139,8 @@ export async function POST(req) {
                 passwordHash,
                 tokenHash,
                 redirectUrl: safeRedirect,
+                academyId: resolvedAcademyId,
+                academyName: resolvedAcademyName,
                 expiresAt
             },
             { upsert: true, new: true, setDefaultsOnInsert: true }
@@ -143,7 +158,12 @@ export async function POST(req) {
         } catch (mailErr) {
             console.error('Failed to send verification email:', mailErr);
             return NextResponse.json(
-                { message: 'Could not send verification email. Please check email server configuration and try again.' },
+                {
+                    message:
+                        process.env.NODE_ENV !== 'production' && mailErr.providerMessage
+                            ? `SMTP error: ${mailErr.providerMessage}`
+                            : 'Could not send verification email. Please check SMTP configuration and try again.'
+                },
                 { status: 502 }
             );
         }
@@ -154,7 +174,7 @@ export async function POST(req) {
             emailSent: delivery.sent,
             message: delivery.sent
                 ? `Verification link sent to ${normalizedEmail}. Click the link in your email to create your account.`
-                : `Verification link generated for ${normalizedEmail}. Configure RESEND_API_KEY, BREVO_API_KEY, or SMTP_* in .env to deliver live emails.`,
+                : `Verification link generated for ${normalizedEmail}. Configure SMTP_HOST, SMTP_USER, and SMTP_PASS in .env to deliver live emails.`,
             devVerificationUrl: !delivery.sent && process.env.NODE_ENV !== 'production' ? verifyUrl : undefined
         }, { status: 200 });
 

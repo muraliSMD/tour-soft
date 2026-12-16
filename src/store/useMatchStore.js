@@ -118,6 +118,23 @@ const useMatchStore = create((set) => ({
         }
     },
 
+    controlTimer: async (matchId, action) => {
+        set({ isError: false });
+        try {
+            const response = await api.put(`/matches/${matchId}/timer`, { action });
+            set((state) => ({
+                activeMatch: response.data,
+                matches: state.matches.map((m) => (m._id === matchId ? response.data : m)),
+                isSuccess: true
+            }));
+            return response.data;
+        } catch (error) {
+            const message = error.response?.data?.message || error.message;
+            set({ isError: true, message });
+            throw error;
+        }
+    },
+
     deleteMatch: async (id) => {
         set({ isLoading: true, isError: false });
         try {

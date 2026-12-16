@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
+import Academy from '@/models/Academy';
 import PlayerProfile from '@/models/PlayerProfile';
 import PendingRegistration from '@/models/PendingRegistration';
 import { generateToken } from '@/lib/auth';
@@ -51,6 +52,13 @@ export async function POST(req) {
             );
         }
 
+        // Resolve optional academy if player selected one during signup
+        let linkedAcademy = null;
+        if (pending.academyId) {
+            linkedAcademy = await Academy.findById(pending.academyId).select('_id name tenantId');
+        }
+        const finalAcademyName = linkedAcademy?.name || pending.academyName || '';
+
         // Create the verified Player account
         const user = await User.create({
             name: pending.name,
@@ -58,6 +66,10 @@ export async function POST(req) {
             password: pending.passwordHash,
             role: 'player',
             tenantId: null,
+            academyName: finalAcademyName,
+            associatedAcademies: linkedAcademy
+                ? [{ academy: linkedAcademy._id, role: 'player' }]
+                : [],
             sports: []
         });
 
@@ -65,13 +77,21 @@ export async function POST(req) {
         try {
             const existingProfile = await PlayerProfile.findOne({ email: pending.email });
             if (existingProfile) {
-                if (!existingProfile.user) {
-                    existingProfile.user = user._id;
-                    await existingProfile.save();
+                if (!existingProfile.user) existingProfile.user = user._id;
+                if (linkedAcademy && !existingProfile.academy) {
+                    existingProfile.academy = linkedAcademy._id;
+                    existingProfile.tenantId = linkedAcademy.tenantId || null;
                 }
+                if (finalAcademyName && !existingProfile.academyName) {
+                    existingProfile.academyName = finalAcademyName;
+                }
+                await existingProfile.save();
             } else {
                 await PlayerProfile.create({
                     user: user._id,
+                    academy: linkedAcademy?._id || null,
+                    academyName: finalAcademyName,
+                    tenantId: linkedAcademy?.tenantId || null,
                     name: user.name,
                     email: user.email,
                     sports: ['Badminton']

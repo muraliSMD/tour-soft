@@ -22,7 +22,7 @@ export async function GET() {
 
         const allLiveTournamentMatches = liveIds.length > 0
             ? await Match.find({ tournament: { $in: liveIds } })
-                .select('tournament matchNumber team1 team2 targetScore status winner round group type updatedAt')
+                .select('tournament matchNumber team1 team2 targetScore status winner round group type startedAt endedAt elapsedSeconds timerRunning timerStartedAt updatedAt')
                 .sort({ status: 1, round: -1, matchNumber: 1 })
                 .lean()
             : [];

@@ -6,12 +6,14 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
+import MatchTimer from '@/components/match/MatchTimer';
+import { popup } from '@/store/usePopupStore';
 
 export default function MatchDetailsPage() {
     const params = useParams();
     const router = useRouter();
     const { user } = useAuthStore();
-    const { activeMatch, getMatch, updateMatchStatus, updateScore, undoScore, isLoading } = useMatchStore();
+    const { activeMatch, getMatch, updateMatchStatus, updateScore, undoScore, controlTimer } = useMatchStore();
     const [scoringBusy, setScoringBusy] = useState(false);
 
     useEffect(() => {
@@ -68,6 +70,14 @@ export default function MatchDetailsPage() {
         }
     };
 
+    const handleTimerControl = async (action) => {
+        try {
+            await controlTimer(activeMatch._id, action);
+        } catch (error) {
+            popup.error(error.response?.data?.message || 'Failed to update match timer');
+        }
+    };
+
     return (
         <div className="space-y-6">
             <div className="flex items-center justify-between">
@@ -118,6 +128,7 @@ export default function MatchDetailsPage() {
 
                     {/* VS / Info */}
                     <div className="flex flex-col items-center gap-4">
+                        <MatchTimer match={activeMatch} canControl={canManage} onControl={handleTimerControl} />
                         <span className="text-4xl font-light text-text-muted">VS</span>
                         <div className="px-3 py-1 rounded bg-white/5 border border-white/10 text-xs text-text-muted">
                             Target: {targetScore}

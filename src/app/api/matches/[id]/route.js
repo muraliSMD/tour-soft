@@ -4,6 +4,7 @@ import Match from '@/models/Match';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
+import { startOrResumeTimer, pauseTimer, stopTimerOnComplete } from '@/lib/matchTimer';
 
 // Ensure models are registered
 import '@/models/Tournament';
@@ -61,12 +62,24 @@ export async function PUT(req, { params }) {
         const body = await req.json();
         const { status, winner } = body;
 
-        if (status) match.status = status;
+        if (status) {
+            match.status = status;
+            if (status === 'in-progress') {
+                startOrResumeTimer(match, new Date());
+            } else if (status === 'completed') {
+                stopTimerOnComplete(match, new Date());
+            } else if (status === 'pending') {
+                pauseTimer(match, new Date());
+            }
+        }
         if (winner) match.winner = winner;
 
         await match.save();
+        const populatedMatch = await Match.findById(match._id)
+            .populate('referee', 'name email')
+            .populate('tournament', 'title game');
         emitLiveUpdate({ type: 'match-updated', tournamentId: match.tournament, matchId: match._id });
-        return NextResponse.json(match);
+        return NextResponse.json(populatedMatch);
     } catch (error) {
         console.error('Error updating match:', error);
         const status = error instanceof TenantError ? error.status : 500;

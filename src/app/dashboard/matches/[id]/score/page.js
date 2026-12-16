@@ -6,12 +6,14 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
+import MatchTimer from '@/components/match/MatchTimer';
+import { popup } from '@/store/usePopupStore';
 
 export default function MatchScoringPage() {
     const params = useParams();
     const router = useRouter();
     const { user } = useAuthStore();
-    const { activeMatch, getMatch, updateScore, undoScore, isLoading } = useMatchStore();
+    const { activeMatch, getMatch, updateScore, undoScore, controlTimer, isLoading } = useMatchStore();
 
     useEffect(() => {
         if (params.id) {
@@ -45,6 +47,14 @@ export default function MatchScoringPage() {
         }
     };
 
+    const handleTimerControl = async (action) => {
+        try {
+            await controlTimer(params.id, action);
+        } catch (error) {
+            popup.error(error.response?.data?.message || 'Failed to update match timer');
+        }
+    };
+
     if (isLoading || !activeMatch) {
         return <div className="text-white text-center py-10">Loading match...</div>;
     }
@@ -56,7 +66,10 @@ export default function MatchScoringPage() {
         <div className="max-w-4xl mx-auto space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-xl sm:text-2xl font-bold text-white">Match #{activeMatch.matchNumber} - Live Scoring</h2>
-                <Button variant="ghost" onClick={() => router.back()} className="self-start sm:self-auto">← Back</Button>
+                <div className="flex flex-wrap items-center gap-3">
+                    <MatchTimer match={activeMatch} canControl={canScore} onControl={handleTimerControl} />
+                    <Button variant="ghost" onClick={() => router.back()} className="self-start sm:self-auto">← Back</Button>
+                </div>
             </div>
 
             {isMatchCompleted && (

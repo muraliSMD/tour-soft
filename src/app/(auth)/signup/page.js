@@ -30,15 +30,31 @@ export default function SignupPage() {
       email: '',
       password: '',
       confirmPassword: '',
+      academyChoice: '', // '', '<academyId>', or '__other__'
+      customAcademyName: ''
   });
 
-  const { name, email, password, confirmPassword } = formData;
+  const { name, email, password, confirmPassword, academyChoice, customAcademyName } = formData;
+  const [academies, setAcademies] = useState([]);
   const [passwordError, setPasswordError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [verificationState, setVerificationState] = useState(null); // { email, message, emailSent, devVerificationUrl }
   const [resending, setResending] = useState(false);
+
+  useEffect(() => {
+      let active = true;
+      fetch('/api/academies?public=true')
+          .then((res) => (res.ok ? res.json() : null))
+          .then((json) => {
+              if (active && json?.data && Array.isArray(json.data)) {
+                  setAcademies(json.data);
+              }
+          })
+          .catch(() => {});
+      return () => { active = false; };
+  }, []);
 
   const isSignupValid =
       name.trim().length > 0 &&
@@ -61,6 +77,15 @@ export default function SignupPage() {
       }));
   };
 
+  const buildRegisterPayload = () => ({
+      name: name.trim(),
+      email: email.trim(),
+      password,
+      redirectUrl: redirectUrl || '',
+      academyId: academyChoice && academyChoice !== '__other__' ? academyChoice : undefined,
+      academyName: academyChoice === '__other__' ? customAcademyName.trim() : undefined
+  });
+
   const onSubmit = async (e) => {
       e.preventDefault();
       setPasswordError('');
@@ -71,12 +96,7 @@ export default function SignupPage() {
       }
       
       try {
-          const result = await register({
-              name: name.trim(),
-              email: email.trim(),
-              password,
-              redirectUrl: redirectUrl || ''
-          });
+          const result = await register(buildRegisterPayload());
           if (result?.requiresVerification) {
               setVerificationState({
                   email: result.email || email.trim().toLowerCase(),
@@ -94,12 +114,7 @@ export default function SignupPage() {
       if (resending) return;
       setResending(true);
       try {
-          const result = await register({
-              name: name.trim(),
-              email: email.trim(),
-              password,
-              redirectUrl: redirectUrl || ''
-          });
+          const result = await register(buildRegisterPayload());
           if (result?.requiresVerification) {
               setVerificationState({
                   email: result.email || email.trim().toLowerCase(),
@@ -208,6 +223,38 @@ export default function SignupPage() {
             className="bg-background/50"
             required
         />
+
+        {/* Optional Academy / Club Selection */}
+        <div>
+            <label className="block text-sm font-medium text-text-muted mb-1.5">
+                Academy / Club <span className="text-xs opacity-70">(Optional)</span>
+            </label>
+            <select
+                name="academyChoice"
+                value={academyChoice}
+                onChange={onChange}
+                className="w-full bg-background/50 border border-white/10 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-primary/60 transition-colors"
+            >
+                <option value="">-- None / Independent Player --</option>
+                {academies.map((a) => (
+                    <option key={a._id} value={a._id}>
+                        {a.name}{a.location?.city ? ` (${a.location.city})` : ''}
+                    </option>
+                ))}
+                <option value="__other__">Other (Enter my academy name)</option>
+            </select>
+            {academyChoice === '__other__' && (
+                <div className="mt-2.5">
+                    <Input
+                        name="customAcademyName"
+                        value={customAcademyName}
+                        onChange={onChange}
+                        placeholder="Enter your academy or club name"
+                        className="bg-background/50"
+                    />
+                </div>
+            )}
+        </div>
         
         <Input 
             label="Password" 
