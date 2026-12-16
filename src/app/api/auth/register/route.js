@@ -1,27 +1,16 @@
 import { NextResponse } from 'next/server';
-import crypto from 'crypto';
+import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 import Academy from '@/models/Academy';
-import PendingRegistration from '@/models/PendingRegistration';
-import mongoose from 'mongoose';
 import { generateToken, protect } from '@/lib/auth';
 import { resolveTenantContext } from '@/lib/tenant';
-import { getPlayerSlug } from '@/lib/routes';
 import { checkRateLimit } from '@/lib/rateLimit';
-import { sendVerificationEmail } from '@/lib/mailer';
+import { generateSixDigitOtp, hashOtp, sendOtpEmail } from '@/lib/mailer';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function getAppOrigin(req) {
-    if (process.env.NEXT_PUBLIC_APP_URL) {
-        return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
-    }
-    const proto = req.headers.get('x-forwarded-proto') || 'http';
-    const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || 'localhost:3000';
-    return `${proto}://${host}`;
-}
 
 export async function POST(req) {
     try {
@@ -48,7 +37,7 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Password must be at least 6 characters' }, { status: 400 });
         }
 
-        // Check if verified user already exists
+        // Read-only check if verified user already exists
         const userExists = await User.findOne({ email: normalizedEmail });
         if (userExists) {
             return NextResponse.json({ message: 'An account with this email already exists' }, { status: 400 });
@@ -57,7 +46,7 @@ export async function POST(req) {
         const requestedRole = role || 'player';
         let assignedTenantId = null;
 
-        // Admin-created elevated roles still require verified JWT and create directly
+        // Admin-created elevated roles still require verified JWT
         if (requestedRole !== 'player') {
             let creator;
             try {
@@ -106,63 +95,62 @@ export async function POST(req) {
         }
 
         // ============================================================
-        // PUBLIC PLAYER SIGNUP — REQUIRE EMAIL VERIFICATION BEFORE ACCOUNT CREATION
+        // PUBLIC PLAYER SIGNUP — STATELESS 6-DIGIT EMAIL OTP (ZERO DB WRITES)
+        // Account is ONLY stored in MongoDB after OTP verification succeeds.
         // ============================================================
         const salt = await bcrypt.genSalt(10);
         const passwordHash = await bcrypt.hash(password, salt);
 
-        const rawToken = crypto.randomBytes(32).toString('hex');
-        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-        const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+        const otp = generateSixDigitOtp();
+        const otpHash = hashOtp(otp);
 
         const safeRedirect =
             typeof redirectUrl === 'string' && redirectUrl.startsWith('/') && !redirectUrl.startsWith('//')
                 ? redirectUrl
                 : '';
 
-        // Optional academy association for player signup
+        // Optional academy association (read-only lookup)
         let resolvedAcademyId = null;
         let resolvedAcademyName = typeof academyName === 'string' ? academyName.trim() : '';
         if (academyId && mongoose.Types.ObjectId.isValid(academyId)) {
             const foundAcademy = await Academy.findById(academyId).select('_id name');
             if (foundAcademy) {
-                resolvedAcademyId = foundAcademy._id;
+                resolvedAcademyId = String(foundAcademy._id);
                 resolvedAcademyName = foundAcademy.name;
             }
         }
 
-        await PendingRegistration.findOneAndUpdate(
-            { email: normalizedEmail },
+        const otpToken = jwt.sign(
             {
+                purpose: 'player-signup',
                 name: cleanName,
                 email: normalizedEmail,
                 passwordHash,
-                tokenHash,
+                otpHash,
                 redirectUrl: safeRedirect,
                 academyId: resolvedAcademyId,
-                academyName: resolvedAcademyName,
-                expiresAt
+                academyName: resolvedAcademyName
             },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            process.env.JWT_SECRET,
+            { expiresIn: '10m' }
         );
-
-        const verifyUrl = `${getAppOrigin(req)}/verify-email?token=${rawToken}`;
 
         let delivery = { sent: false, provider: 'none' };
         try {
-            delivery = await sendVerificationEmail({
+            delivery = await sendOtpEmail({
                 to: normalizedEmail,
                 name: cleanName,
-                verifyUrl
+                otp,
+                purpose: 'player-signup'
             });
         } catch (mailErr) {
-            console.error('Failed to send verification email:', mailErr);
+            console.error('Failed to send OTP email:', mailErr);
             return NextResponse.json(
                 {
                     message:
                         process.env.NODE_ENV !== 'production' && mailErr.providerMessage
                             ? `SMTP error: ${mailErr.providerMessage}`
-                            : 'Could not send verification email. Please check SMTP configuration and try again.'
+                            : 'Could not send verification OTP email. Please check SMTP configuration and try again.'
                 },
                 { status: 502 }
             );
@@ -171,11 +159,12 @@ export async function POST(req) {
         return NextResponse.json({
             requiresVerification: true,
             email: normalizedEmail,
+            otpToken,
             emailSent: delivery.sent,
             message: delivery.sent
-                ? `Verification link sent to ${normalizedEmail}. Click the link in your email to create your account.`
-                : `Verification link generated for ${normalizedEmail}. Configure SMTP_HOST, SMTP_USER, and SMTP_PASS in .env to deliver live emails.`,
-            devVerificationUrl: !delivery.sent && process.env.NODE_ENV !== 'production' ? verifyUrl : undefined
+                ? `A 6-digit verification OTP has been sent to ${normalizedEmail}.`
+                : `6-digit OTP generated for ${normalizedEmail}. Configure SMTP_HOST, SMTP_USER, and SMTP_PASS in .env to deliver live emails.`,
+            devOtp: !delivery.sent && process.env.NODE_ENV !== 'production' ? otp : undefined
         }, { status: 200 });
 
     } catch (error) {

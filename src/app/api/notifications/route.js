@@ -148,19 +148,68 @@ export async function GET(req) {
                 });
             }
         } else {
-            // Player notifications: registration status updates
-            const myRegs = await Registration.find({ user: user._id })
-                .populate('tournament', 'title')
-                .sort({ updatedAt: -1 })
-                .limit(5);
+            // Player notifications: active tournament alerts, matches to play, and registration updates
+            const regQuery = user.email
+                ? {
+                    $or: [
+                        { user: user._id },
+                        { 'teamMembers.email': { $regex: new RegExp(`^${user.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } }
+                    ]
+                }
+                : { user: user._id };
 
-            for (const reg of myRegs) {
+            const myRegs = await Registration.find(regQuery)
+                .populate('tournament', 'title status startDate')
+                .sort({ updatedAt: -1 })
+                .limit(10);
+
+            const activeRegs = myRegs.filter(
+                (r) => r.tournament && r.tournament.status === 'Active' && r.status !== 'rejected'
+            );
+
+            for (const reg of activeRegs) {
+                const tId = reg.tournament._id;
+                notifications.push({
+                    id: `player-active-tour-${reg._id}`,
+                    type: 'tournament',
+                    title: 'Tournament is LIVE!',
+                    message: `${reg.tournament.title} has started. Tap to view your matches, pools & brackets.`,
+                    href: `/dashboard/player/${tId}`,
+                    createdAt: reg.updatedAt
+                });
+
+                // Find upcoming or live matches for this player's team
+                const teamMatches = await Match.find({
+                    tournament: tId,
+                    status: { $in: ['in-progress', 'pending'] },
+                    $or: [
+                        { 'team1.name': reg.teamName },
+                        { 'team2.name': reg.teamName }
+                    ]
+                })
+                    .sort({ status: 1, round: 1, matchNumber: 1 })
+                    .limit(4);
+
+                for (const m of teamMatches) {
+                    const opponent = m.team1?.name === reg.teamName ? m.team2?.name : m.team1?.name;
+                    notifications.push({
+                        id: `player-match-${m._id}`,
+                        type: 'match',
+                        title: m.status === 'in-progress' ? 'Your Match is LIVE!' : 'Match to Play',
+                        message: `${reg.teamName} vs ${opponent || 'TBD'} (${m.group || `Round ${m.round || 1}`}) — ${reg.tournament.title}`,
+                        href: `/dashboard/player/${tId}`,
+                        createdAt: m.updatedAt
+                    });
+                }
+            }
+
+            for (const reg of myRegs.slice(0, 5)) {
                 notifications.push({
                     id: `player-reg-${reg._id}`,
                     type: 'registration',
                     title: `Registration ${reg.status}`,
                     message: `${reg.teamName} in ${reg.tournament?.title || 'Tournament'} is ${reg.status}`,
-                    href: '/dashboard/player',
+                    href: reg.tournament?._id ? `/dashboard/player/${reg.tournament._id}` : '/dashboard/player',
                     createdAt: reg.updatedAt
                 });
             }

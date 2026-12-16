@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { X, Eye, EyeOff } from 'lucide-react';
+import { X, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import api from '@/lib/axios';
 
 const buildInitialFormData = (user, currentUserRole, academies) => {
     const defaultRole = currentUserRole === 'admin' ? 'referee' : 'player';
@@ -37,7 +38,9 @@ const buildInitialFormData = (user, currentUserRole, academies) => {
         pincode: '',
         city: '',
         state: '',
-        country: 'India'
+        country: 'India',
+        otp: '',
+        otpToken: ''
     };
 };
 
@@ -51,23 +54,63 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
     const [formData, setFormData] = useState(() => buildInitialFormData(user, currentUserRole, academies));
     const [showPassword, setShowPassword] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [otpSentTo, setOtpSentTo] = useState('');
+    const [sendingOtp, setSendingOtp] = useState(false);
+    const [otpStatus, setOtpStatus] = useState({ type: '', text: '' });
 
     // Simple option lists for demo
     const countries = ["India", "USA", "UK", "Canada", "Australia"];
     const states = ["Karnataka", "Maharashtra", "Telangana", "Tamil Nadu", "Delhi", "Kerala", "Other"];
     const cities = ["Bangalore", "Mumbai", "Hyderabad", "Chennai", "Delhi", "Pune", "Other"];
 
+    const requiresAdminOtp = !user && formData.role === 'admin';
+    const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim());
+
     const handleChange = (e) => {
         const { name, value } = e.target;
+        if (name === 'email' && otpSentTo && value.trim().toLowerCase() !== otpSentTo) {
+            setOtpSentTo('');
+            setOtpStatus({ type: '', text: '' });
+            setFormData(prev => ({ ...prev, email: value, otp: '', otpToken: '' }));
+            return;
+        }
         setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSendAdminOtp = async () => {
+        if (!isEmailValid || sendingOtp) return;
+        setSendingOtp(true);
+        setOtpStatus({ type: '', text: '' });
+        try {
+            const res = await api.post('/users/send-otp', {
+                email: formData.email.trim(),
+                name: formData.name.trim()
+            });
+            setOtpSentTo(formData.email.trim().toLowerCase());
+            setFormData(prev => ({ ...prev, otpToken: res.data?.otpToken || '' }));
+            setOtpStatus({
+                type: 'success',
+                text: res.data?.devOtp
+                    ? `${res.data.message} (Dev OTP: ${res.data.devOtp})`
+                    : (res.data?.message || '6-digit OTP sent to email.')
+            });
+        } catch (err) {
+            setOtpStatus({
+                type: 'error',
+                text: err.response?.data?.message || 'Failed to send OTP'
+            });
+        } finally {
+            setSendingOtp(false);
+        }
     };
 
     const isFormValid =
         formData.name.trim().length > 0 &&
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) &&
+        isEmailValid &&
         (user
             ? (formData.password === '' || formData.password.trim().length >= 6)
-            : formData.password.trim().length >= 6);
+            : formData.password.trim().length >= 6) &&
+        (!requiresAdminOtp || (Boolean(formData.otpToken) && /^\d{6}$/.test((formData.otp || '').trim())));
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -124,17 +167,59 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
 
                         <div>
                             <label className="block text-sm font-medium text-text-muted mb-1">Email</label>
-                            <input
-                                type="email"
-                                name="email"
-                                value={formData.email}
-                                onChange={handleChange}
-                                className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-60"
-                                placeholder="email@example.com"
-                                required
-                                disabled={!!user && currentUserRole !== 'owner'}
-                            />
+                            <div className="flex gap-2">
+                                <input
+                                    type="email"
+                                    name="email"
+                                    value={formData.email}
+                                    onChange={handleChange}
+                                    className="flex-1 bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-60"
+                                    placeholder="email@example.com"
+                                    required
+                                    disabled={!!user && currentUserRole !== 'owner'}
+                                />
+                                {requiresAdminOtp && (
+                                    <button
+                                        type="button"
+                                        onClick={handleSendAdminOtp}
+                                        disabled={!isEmailValid || sendingOtp}
+                                        className="px-3 py-2 text-xs font-semibold rounded-lg bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+                                    >
+                                        {sendingOtp ? 'Sending...' : (otpSentTo ? 'Resend OTP' : 'Send OTP')}
+                                    </button>
+                                )}
+                            </div>
+                            {requiresAdminOtp && otpStatus.text && (
+                                <p className={`text-xs mt-1.5 ${otpStatus.type === 'error' ? 'text-red-400' : 'text-green-400'}`}>
+                                    {otpStatus.text}
+                                </p>
+                            )}
                         </div>
+
+                        {requiresAdminOtp && (
+                            <div className="p-3.5 rounded-xl bg-background/70 border border-primary/25 space-y-2">
+                                <label className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                                    <ShieldCheck size={14} />
+                                    6-Digit Email Verification OTP (Required for Admin)
+                                </label>
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={6}
+                                    name="otp"
+                                    value={formData.otp || ''}
+                                    onChange={(e) =>
+                                        setFormData(prev => ({
+                                            ...prev,
+                                            otp: e.target.value.replace(/\D/g, '').slice(0, 6)
+                                        }))
+                                    }
+                                    placeholder="Enter 6-digit OTP"
+                                    className="w-full bg-surface border border-white/10 rounded-lg px-3.5 py-2 text-white font-mono tracking-[0.35em] text-center focus:outline-none focus:border-primary"
+                                    required
+                                />
+                            </div>
+                        )}
 
                         {/* Assign Exact Academy (Owner assigning Admin or Referee) */}
                         {currentUserRole === 'owner' && (formData.role === 'admin' || formData.role === 'referee') && (

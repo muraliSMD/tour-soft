@@ -1,69 +1,81 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 import Academy from '@/models/Academy';
 import PlayerProfile from '@/models/PlayerProfile';
-import PendingRegistration from '@/models/PendingRegistration';
 import { generateToken } from '@/lib/auth';
 import { getPlayerSlug } from '@/lib/routes';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { hashOtp } from '@/lib/mailer';
+
+function safeHashEqual(a, b) {
+    const bufA = Buffer.from(String(a || ''), 'utf8');
+    const bufB = Buffer.from(String(b || ''), 'utf8');
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+}
 
 // POST /api/auth/verify-email
-// Verifies the email token and creates the Player User account only after verification succeeds.
+// Verifies the stateless signed otpToken + 6-digit OTP, and ONLY THEN stores the Player in MongoDB.
 export async function POST(req) {
     try {
-        const rateLimited = checkRateLimit(req, { key: 'auth-verify-email', limit: 15, windowMs: 15 * 60 * 1000 });
+        const rateLimited = checkRateLimit(req, { key: 'auth-verify-otp', limit: 15, windowMs: 15 * 60 * 1000 });
         if (rateLimited) return rateLimited;
 
         await connectDB();
 
         const body = await req.json();
-        const rawToken = typeof body?.token === 'string' ? body.token.trim() : '';
+        const otpToken = typeof body?.otpToken === 'string' ? body.otpToken.trim() : '';
+        const cleanOtp = typeof body?.otp === 'string' ? body.otp.trim() : '';
 
-        if (!rawToken) {
-            return NextResponse.json({ message: 'Verification token is required' }, { status: 400 });
+        if (!otpToken) {
+            return NextResponse.json({ message: 'Verification session expired. Please request a new OTP.' }, { status: 400 });
         }
 
-        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-        const pending = await PendingRegistration.findOne({ tokenHash });
+        if (!/^\d{6}$/.test(cleanOtp)) {
+            return NextResponse.json({ message: 'Please enter a valid 6-digit OTP code' }, { status: 400 });
+        }
 
-        if (!pending) {
+        let decoded;
+        try {
+            decoded = jwt.verify(otpToken, process.env.JWT_SECRET);
+        } catch {
             return NextResponse.json(
-                { message: 'This verification link is invalid or has already been used.' },
+                { message: 'This OTP has expired. Please click Resend OTP to get a new code.' },
                 { status: 400 }
             );
         }
 
-        if (pending.expiresAt < new Date()) {
-            await pending.deleteOne();
-            return NextResponse.json(
-                { message: 'This verification link has expired. Please sign up again to receive a new link.' },
-                { status: 400 }
-            );
+        if (decoded?.purpose !== 'player-signup' || !decoded.email || !decoded.otpHash || !decoded.passwordHash) {
+            return NextResponse.json({ message: 'Invalid verification session. Please sign up again.' }, { status: 400 });
         }
 
-        const existingUser = await User.findOne({ email: pending.email });
+        if (!safeHashEqual(hashOtp(cleanOtp), decoded.otpHash)) {
+            return NextResponse.json({ message: 'Invalid 6-digit OTP code. Please try again.' }, { status: 400 });
+        }
+
+        const existingUser = await User.findOne({ email: decoded.email });
         if (existingUser) {
-            await pending.deleteOne();
             return NextResponse.json(
-                { message: 'This email is already verified. Please sign in.' },
+                { message: 'This email is already registered. Please sign in.' },
                 { status: 400 }
             );
         }
 
-        // Resolve optional academy if player selected one during signup
+        // Resolve optional academy if selected during signup
         let linkedAcademy = null;
-        if (pending.academyId) {
-            linkedAcademy = await Academy.findById(pending.academyId).select('_id name tenantId');
+        if (decoded.academyId) {
+            linkedAcademy = await Academy.findById(decoded.academyId).select('_id name tenantId');
         }
-        const finalAcademyName = linkedAcademy?.name || pending.academyName || '';
+        const finalAcademyName = linkedAcademy?.name || decoded.academyName || '';
 
-        // Create the verified Player account
+        // FIRST & ONLY DB WRITE: Create the verified Player account
         const user = await User.create({
-            name: pending.name,
-            email: pending.email,
-            password: pending.passwordHash,
+            name: decoded.name,
+            email: decoded.email,
+            password: decoded.passwordHash,
             role: 'player',
             tenantId: null,
             academyName: finalAcademyName,
@@ -73,9 +85,9 @@ export async function POST(req) {
             sports: []
         });
 
-        // Create/link PlayerProfile so the player appears in the directory
+        // Create/link PlayerProfile
         try {
-            const existingProfile = await PlayerProfile.findOne({ email: pending.email });
+            const existingProfile = await PlayerProfile.findOne({ email: decoded.email });
             if (existingProfile) {
                 if (!existingProfile.user) existingProfile.user = user._id;
                 if (linkedAcademy && !existingProfile.academy) {
@@ -98,11 +110,8 @@ export async function POST(req) {
                 });
             }
         } catch (profileErr) {
-            console.warn('PlayerProfile creation skipped during verification:', profileErr.message);
+            console.warn('PlayerProfile creation skipped during OTP verification:', profileErr.message);
         }
-
-        const redirectUrl = pending.redirectUrl || '';
-        await pending.deleteOne();
 
         return NextResponse.json({
             _id: user.id,
@@ -113,11 +122,11 @@ export async function POST(req) {
             academySlug: getPlayerSlug(user.name),
             sports: user.sports,
             token: generateToken(user),
-            redirectUrl,
+            redirectUrl: decoded.redirectUrl || '',
             message: 'Email verified! Your player account has been created.'
         }, { status: 201 });
     } catch (error) {
-        console.error('Email verification error:', error);
-        return NextResponse.json({ message: 'Server error during email verification' }, { status: 500 });
+        console.error('OTP verification error:', error);
+        return NextResponse.json({ message: 'Server error during OTP verification' }, { status: 500 });
     }
 }

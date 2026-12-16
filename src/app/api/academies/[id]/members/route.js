@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 import Academy from '@/models/Academy';
+import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { protect } from '@/lib/auth';
+import { hashOtp } from '@/lib/mailer';
 
 function buildAcademyLookup(id) {
     if (id.match(/^[0-9a-fA-F]{24}$/)) return { _id: id };
@@ -93,21 +96,55 @@ export async function POST(request, { params }) {
           return NextResponse.json({ success: false, error: 'Only the Academy Owner can add new admins' }, { status: 403 });
       }
 
-      const { email, role } = await request.json();
+      const { email, role, otp, otpToken } = await request.json();
+      const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      if (!normalizedEmail) {
+          return NextResponse.json({ success: false, error: 'Valid email is required' }, { status: 400 });
+      }
 
       // Find user to invite
-      let userToInvite = await User.findOne({ email });
+      let userToInvite = await User.findOne({ email: normalizedEmail });
       let isNewUser = false;
 
       let tempPassword = null;
       if (!userToInvite) {
+          // Require stateless verified 6-digit Email OTP when creating a new Admin account
+          const cleanOtp = typeof otp === 'string' ? otp.trim() : '';
+          const cleanToken = typeof otpToken === 'string' ? otpToken.trim() : '';
+          if (!/^\d{6}$/.test(cleanOtp) || !cleanToken) {
+              return NextResponse.json(
+                  { success: false, error: 'Please send and enter a valid 6-digit Email OTP to create a new Admin account.' },
+                  { status: 400 }
+              );
+          }
+          let decoded;
+          try {
+              decoded = jwt.verify(cleanToken, process.env.JWT_SECRET);
+          } catch {
+              return NextResponse.json(
+                  { success: false, error: 'OTP expired. Please send a new 6-digit OTP.' },
+                  { status: 400 }
+              );
+          }
+          if (decoded?.purpose !== 'admin-create' || decoded.email !== normalizedEmail) {
+              return NextResponse.json(
+                  { success: false, error: 'OTP does not match this email address. Please send a new OTP.' },
+                  { status: 400 }
+              );
+          }
+          const actualBuf = Buffer.from(hashOtp(cleanOtp), 'utf8');
+          const expectedBuf = Buffer.from(String(decoded.otpHash || ''), 'utf8');
+          if (actualBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(actualBuf, expectedBuf)) {
+              return NextResponse.json({ success: false, error: 'Invalid 6-digit OTP code.' }, { status: 400 });
+          }
+
           // Generate a strong random one-time temporary password (never hardcoded)
           try {
              const cryptoMod = await import('crypto');
              tempPassword = cryptoMod.randomBytes(9).toString('base64url');
              userToInvite = await User.create({
-                 name: email.split('@')[0],
-                 email: email.toLowerCase(),
+                 name: normalizedEmail.split('@')[0],
+                 email: normalizedEmail,
                  password: await import('bcryptjs').then(bcrypt => bcrypt.hash(tempPassword, 10)),
                  role: role || 'admin',
                  tenantId: academy.tenantId,

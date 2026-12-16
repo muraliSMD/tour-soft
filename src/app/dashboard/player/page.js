@@ -1,11 +1,23 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { Trophy, Users, UserCircle, Calendar, Building2, Award, ArrowRight } from 'lucide-react';
+import {
+    Trophy,
+    Users,
+    UserCircle,
+    Calendar,
+    Building2,
+    Award,
+    ArrowRight,
+    Radio,
+    Bell,
+    GitBranch
+} from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
 import Button from '@/components/ui/Button';
+import MatchTimer from '@/components/match/MatchTimer';
 import api from '@/lib/axios';
 import useAuthStore from '@/store/useAuthStore';
 
@@ -14,35 +26,112 @@ export default function PlayerDashboardPage() {
     const [profile, setProfile] = useState(null);
     const [registrations, setRegistrations] = useState([]);
     const [upcomingTournaments, setUpcomingTournaments] = useState([]);
+    const [myActiveMatches, setMyActiveMatches] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
 
+    const loadDashboard = useCallback(async (silent = false) => {
+        try {
+            const [meRes, regRes, tourRes] = await Promise.all([
+                api.get('/players/me'),
+                api.get('/player/registrations'),
+                api.get('/tournaments')
+            ]);
+
+            const regs = Array.isArray(regRes.data) ? regRes.data : [];
+            setProfile(meRes.data?.profile || null);
+            setRegistrations(regs);
+
+            const allTours = Array.isArray(tourRes.data) ? tourRes.data : [];
+            const upcoming = allTours.filter(t => t.status !== 'Completed');
+            setUpcomingTournaments(upcoming);
+
+            // Load matches for all ACTIVE tournaments the player is registered in
+            const activeRegs = regs.filter(
+                (r) => r.tournament && r.tournament.status === 'Active' && r.status !== 'rejected'
+            );
+
+            if (activeRegs.length > 0) {
+                const matchResponses = await Promise.all(
+                    activeRegs.map((r) =>
+                        api
+                            .get(`/matches/tournament/${r.tournament._id}`)
+                            .then((res) => ({
+                                reg: r,
+                                matches: Array.isArray(res.data) ? res.data : []
+                            }))
+                            .catch(() => ({ reg: r, matches: [] }))
+                    )
+                );
+
+                const collected = [];
+                for (const { reg, matches } of matchResponses) {
+                    const normalizedTeam = (reg.teamName || '').toLowerCase().trim();
+                    for (const m of matches) {
+                        const t1 = (m.team1?.name || '').toLowerCase().trim();
+                        const t2 = (m.team2?.name || '').toLowerCase().trim();
+                        if (normalizedTeam && (t1 === normalizedTeam || t2 === normalizedTeam)) {
+                            collected.push({
+                                ...m,
+                                myTeamName: reg.teamName,
+                                tournamentInfo: reg.tournament
+                            });
+                        }
+                    }
+                }
+                // Sort: live first, then pending, then completed
+                const rank = { 'in-progress': 0, pending: 1, completed: 2 };
+                collected.sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || (a.round || 1) - (b.round || 1));
+                setMyActiveMatches(collected);
+            } else {
+                setMyActiveMatches([]);
+            }
+        } catch (error) {
+            console.error("Failed to load player dashboard", error);
+        } finally {
+            if (!silent) setIsLoading(false);
+        }
+    }, []);
+
     useEffect(() => {
-        const loadDashboard = async () => {
-            try {
-                const [meRes, regRes, tourRes] = await Promise.all([
-                    api.get('/players/me'),
-                    api.get('/player/registrations'),
-                    api.get('/tournaments')
-                ]);
+        loadDashboard(false);
 
-                setProfile(meRes.data?.profile || null);
-                setRegistrations(Array.isArray(regRes.data) ? regRes.data : []);
+        let eventSource = null;
+        if (typeof window !== 'undefined' && typeof EventSource !== 'undefined') {
+            eventSource = new EventSource('/api/public/live/stream');
+            eventSource.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type && data.type !== 'connected') {
+                        loadDashboard(true);
+                    }
+                } catch {
+                    loadDashboard(true);
+                }
+            };
+        }
 
-                const allTours = Array.isArray(tourRes.data) ? tourRes.data : [];
-                const upcoming = allTours.filter(t => t.status !== 'Completed');
-                setUpcomingTournaments(upcoming);
-            } catch (error) {
-                console.error("Failed to load player dashboard", error);
-            } finally {
-                setIsLoading(false);
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                loadDashboard(true);
             }
         };
-        loadDashboard();
-    }, []);
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        return () => {
+            if (eventSource) eventSource.close();
+            document.removeEventListener('visibilitychange', handleVisibility);
+        };
+    }, [loadDashboard]);
 
     const registeredTournamentIds = new Set(
         registrations.map(r => r.tournament?._id).filter(Boolean)
     );
+
+    const activeRegisteredTournaments = registrations.filter(
+        (r) => r.tournament && r.tournament.status === 'Active' && r.status !== 'rejected'
+    );
+
+    const liveTournaments = upcomingTournaments.filter((t) => t.status === 'Active');
 
     const getStatusColor = (status) => {
         switch (status) {
@@ -63,7 +152,7 @@ export default function PlayerDashboardPage() {
                         Welcome back, {profile?.name || user?.name || 'Player'}
                     </h1>
                     <p className="text-sm text-text-muted mt-1">
-                        Discover upcoming tournaments, track your match stats, and explore players across academies.
+                        Track your live matches, pools, brackets, and upcoming academy tournaments.
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -81,6 +170,105 @@ export default function PlayerDashboardPage() {
                     </Link>
                 </div>
             </div>
+
+            {/* Active Tournament Notification Banner + Matches to Play */}
+            {activeRegisteredTournaments.length > 0 && (
+                <Card className="p-5 sm:p-6 border-green-500/35 bg-gradient-to-br from-green-500/10 via-surface to-surface space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-green-500/20 border border-green-500/35 text-green-400 flex items-center justify-center shrink-0">
+                                <Bell className="w-5 h-5 animate-pulse" />
+                            </div>
+                            <div>
+                                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-green-400 mb-0.5">
+                                    <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                                    Active Tournament Notification
+                                </div>
+                                <h2 className="text-lg font-bold text-white">
+                                    You are playing in {activeRegisteredTournaments.length} Live Tournament{activeRegisteredTournaments.length > 1 ? 's' : ''}!
+                                </h2>
+                                <p className="text-xs sm:text-sm text-text-muted">
+                                    Here are your scheduled &amp; live matches. Open any tournament to see all matches, pools, and brackets.
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {activeRegisteredTournaments.map((reg) => (
+                                <Link key={reg._id} href={`/dashboard/player/${reg.tournament._id}`}>
+                                    <Button size="sm">
+                                        <GitBranch className="w-4 h-4 mr-1.5" />
+                                        {reg.tournament.title}
+                                    </Button>
+                                </Link>
+                            ))}
+                        </div>
+                    </div>
+
+                    {myActiveMatches.length > 0 ? (
+                        <div className="space-y-2.5">
+                            <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
+                                Your Matches ({myActiveMatches.length})
+                            </h3>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                {myActiveMatches.map((m) => {
+                                    const isLive = m.status === 'in-progress';
+                                    const isDone = m.status === 'completed';
+                                    const winnerName =
+                                        m.winner === 'team1' ? m.team1?.name : m.winner === 'team2' ? m.team2?.name : null;
+
+                                    return (
+                                        <Link
+                                            key={m._id}
+                                            href={`/dashboard/player/${m.tournamentInfo?._id}`}
+                                            className={`block p-4 rounded-xl bg-background/70 border transition-all hover:border-primary/50 ${
+                                                isLive ? 'border-red-500/40' : 'border-white/10'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between gap-2 mb-2 text-[11px]">
+                                                <span className="font-semibold text-primary truncate">
+                                                    {m.tournamentInfo?.title} • {m.group || `Round ${m.round || 1}`}
+                                                </span>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <MatchTimer match={m} compact />
+                                                    <span className={`px-2 py-0.5 rounded-full uppercase font-bold text-[10px] border ${
+                                                        isLive
+                                                            ? 'bg-red-500/15 text-red-400 border-red-500/30 animate-pulse'
+                                                            : isDone
+                                                            ? 'bg-green-500/15 text-green-400 border-green-500/30'
+                                                            : 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30'
+                                                    }`}>
+                                                        {isLive ? 'LIVE' : isDone ? 'Completed' : 'To Play'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-3 text-sm font-bold">
+                                                <span className={`truncate ${m.team1?.name === m.myTeamName ? 'text-primary' : 'text-white'}`}>
+                                                    {m.team1?.name || 'TBD'}
+                                                </span>
+                                                <span className="font-mono text-base text-white shrink-0">
+                                                    {m.team1?.score ?? 0} – {m.team2?.score ?? 0}
+                                                </span>
+                                                <span className={`truncate text-right ${m.team2?.name === m.myTeamName ? 'text-primary' : 'text-white'}`}>
+                                                    {m.team2?.name || 'TBD'}
+                                                </span>
+                                            </div>
+                                            {isDone && winnerName && (
+                                                <div className="mt-2 pt-2 border-t border-white/5 text-[11px] text-green-400 font-semibold">
+                                                    Winner: {winnerName}
+                                                </div>
+                                            )}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="text-xs sm:text-sm text-text-muted bg-background/50 p-3.5 rounded-xl border border-white/5">
+                            Your matches will appear here as soon as the academy admin generates the bracket.
+                        </div>
+                    )}
+                </Card>
+            )}
 
             {/* Personal Stats */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -110,6 +298,47 @@ export default function PlayerDashboardPage() {
                 </Card>
             </div>
 
+            {/* Live Tournaments (View Live Matches, Pools & Brackets) */}
+            {liveTournaments.length > 0 && (
+                <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <Radio size={20} className="text-red-400 animate-pulse" />
+                            <h2 className="text-lg sm:text-xl font-bold text-white">Live Tournaments — Matches, Pools &amp; Brackets</h2>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {liveTournaments.map((t) => (
+                            <Card key={t._id} className="p-5 border-green-500/25 flex flex-col justify-between gap-4 hover:border-primary/50 transition-colors">
+                                <div className="space-y-2">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <h3 className="font-bold text-white text-base line-clamp-1">{t.title}</h3>
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-green-500/15 text-green-400 border border-green-500/30 shrink-0">
+                                            Live
+                                        </span>
+                                    </div>
+                                    <div className="space-y-1 text-xs text-text-muted">
+                                        <div className="flex items-center gap-1.5">
+                                            <Building2 size={13} className="text-primary" />
+                                            <span className="truncate">{t.academy?.name || 'Academy Tournament'}</span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            <Award size={13} className="text-secondary" />
+                                            <span>{t.game} · {t.event || t.format}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <Link href={`/dashboard/player/${t._id}`} className="w-full">
+                                    <Button size="sm" className="w-full justify-center">
+                                        View Live Matches, Pools &amp; Brackets
+                                    </Button>
+                                </Link>
+                            </Card>
+                        ))}
+                    </div>
+                </div>
+            )}
+
             {/* Upcoming Tournaments Across All Academies */}
             <div className="space-y-4">
                 <div className="flex items-center justify-between">
@@ -130,6 +359,7 @@ export default function PlayerDashboardPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {upcomingTournaments.slice(0, 6).map((t) => {
                             const isJoined = registeredTournamentIds.has(t._id);
+                            const isOpen = t.status === 'Draft';
                             return (
                                 <Card key={t._id} className="p-5 flex flex-col justify-between gap-4 hover:border-primary/40 transition-colors">
                                     <div className="space-y-2">
@@ -140,7 +370,7 @@ export default function PlayerDashboardPage() {
                                                     ? 'bg-green-500/10 text-green-400'
                                                     : 'bg-blue-500/10 text-blue-400'
                                             }`}>
-                                                {t.status === 'Draft' ? 'Open' : t.status}
+                                                {isOpen ? 'Open' : t.status}
                                             </span>
                                         </div>
 
@@ -160,22 +390,26 @@ export default function PlayerDashboardPage() {
                                         </div>
                                     </div>
 
-                                    <div className="flex items-center gap-2 pt-3 border-t border-white/5">
-                                        <Link href={`/dashboard/player/${t._id}`} className="flex-1">
-                                            <Button variant="secondary" size="sm" className="w-full justify-center">
-                                                Details
-                                            </Button>
-                                        </Link>
+                                    <div className="flex items-center gap-2 pt-2 border-t border-white/5">
                                         {isJoined ? (
-                                            <Link href={`/dashboard/player/${t._id}`} className="flex-1">
-                                                <Button size="sm" variant="ghost" className="w-full justify-center text-green-400">
-                                                    Registered ✓
+                                            <Link href={`/dashboard/player/${t._id}`} className="w-full">
+                                                <Button size="sm" variant="secondary" className="w-full justify-center">
+                                                    Registered ✓ · View Matches
                                                 </Button>
                                             </Link>
+                                        ) : isOpen ? (
+                                            <>
+                                                <Link href={`/tournaments/${t._id}/register`} className="flex-1">
+                                                    <Button size="sm" className="w-full justify-center">Register</Button>
+                                                </Link>
+                                                <Link href={`/dashboard/player/${t._id}`}>
+                                                    <Button size="sm" variant="secondary">Details</Button>
+                                                </Link>
+                                            </>
                                         ) : (
-                                            <Link href={`/dashboard/tournaments/${t._id}/register`} className="flex-1">
-                                                <Button size="sm" className="w-full justify-center">
-                                                    Register
+                                            <Link href={`/dashboard/player/${t._id}`} className="w-full">
+                                                <Button size="sm" variant="secondary" className="w-full justify-center">
+                                                    View Live Matches &amp; Brackets
                                                 </Button>
                                             </Link>
                                         )}
@@ -190,45 +424,36 @@ export default function PlayerDashboardPage() {
             {/* My Registered Tournaments */}
             <div className="space-y-4">
                 <h2 className="text-lg sm:text-xl font-bold text-white">My Registered Tournaments</h2>
-
                 {registrations.length === 0 ? (
                     <Card className="p-8 text-center">
-                        <p className="text-text-muted mb-4 text-sm">You haven&apos;t registered for any tournaments yet.</p>
-                        <Link href="/dashboard/player/tournaments">
-                            <Button>Explore Tournaments</Button>
-                        </Link>
+                        <p className="text-text-muted text-sm">You haven&apos;t registered for any tournaments yet.</p>
                     </Card>
                 ) : (
-                    <div className="grid gap-4">
-                        {registrations.map((reg) => (
-                            <Link key={reg._id} href={`/dashboard/player/${reg.tournament?._id}`}>
-                                <Card className="p-5 hover:border-primary/50 transition-all cursor-pointer group">
-                                    <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-                                        <div>
-                                            <h3 className="text-lg font-bold text-white group-hover:text-primary transition-colors">
-                                                {reg.tournament?.title || 'Unknown Tournament'}
-                                            </h3>
-                                            <div className="flex flex-wrap gap-2 text-xs text-text-muted mt-1">
-                                                <span>{reg.tournament?.game}</span>
-                                                <span>•</span>
-                                                <span>{reg.tournament?.startDate ? new Date(reg.tournament.startDate).toLocaleDateString() : 'Date TBA'}</span>
-                                                <span>•</span>
-                                                <span>Team: <strong className="text-white">{reg.teamName}</strong></span>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor(reg.status)}`}>
-                                                {reg.status.toUpperCase()}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {registrations.filter((reg) => reg.tournament).map((reg) => (
+                            <Link key={reg._id} href={`/dashboard/player/${reg.tournament._id}`}>
+                                <Card className="p-5 hover:border-primary/50 transition-colors cursor-pointer h-full flex flex-col justify-between gap-3">
+                                    <div>
+                                        <div className="flex items-start justify-between gap-2 mb-2">
+                                            <span className="text-xs text-primary font-semibold uppercase">
+                                                {reg.tournament.game}
                                             </span>
-                                            <span className={`px-2.5 py-1 rounded-full text-xs font-medium border ${
-                                                reg.paymentStatus === 'completed'
-                                                    ? 'text-green-400 bg-green-500/10 border-green-500/20'
-                                                    : 'text-orange-400 bg-orange-500/10 border-orange-500/20'
-                                            }`}>
-                                                {reg.paymentStatus === 'completed' ? 'PAID' : `FEE PENDING (₹${reg.paymentAmount || 0})`}
+                                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium border capitalize ${getStatusColor(reg.status)}`}>
+                                                {reg.status}
                                             </span>
                                         </div>
+                                        <h3 className="font-bold text-white text-base line-clamp-1">
+                                            {reg.tournament.title}
+                                        </h3>
+                                        <p className="text-xs text-text-muted mt-1">
+                                            Team: <span className="text-white font-medium">{reg.teamName}</span>
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center justify-between pt-3 border-t border-white/5 text-xs">
+                                        <span className={reg.tournament.status === 'Active' ? 'text-green-400 font-semibold' : 'text-text-muted'}>
+                                            {reg.tournament.status === 'Active' ? '● Live Now' : (reg.tournament.status || 'Open')}
+                                        </span>
+                                        <span className="text-primary font-medium">Matches &amp; Brackets →</span>
                                     </div>
                                 </Card>
                             </Link>

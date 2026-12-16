@@ -16,6 +16,10 @@ export async function POST(req, { params }) {
         const tournament = await Tournament.findById(tournamentId);
         assertTenantAccess(tournament, tenantCtx);
 
+        if (tournament.status === 'Completed') {
+            return NextResponse.json({ message: 'Cannot add teams to a completed tournament' }, { status: 400 });
+        }
+
         const body = await req.json();
         const { teamName, teamMembers, paymentAmount, city } = body;
 

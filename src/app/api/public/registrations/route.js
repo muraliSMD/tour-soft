@@ -44,7 +44,14 @@ export async function POST(req) {
         }
 
         if (tournament.status !== 'Draft') {
-            return NextResponse.json({ message: 'Registration is closed for this tournament.' }, { status: 400 });
+            return NextResponse.json(
+                {
+                    message: tournament.status === 'Active'
+                        ? 'Registration is closed because this tournament has already started. Only the academy admin can add participants now.'
+                        : 'Registration is closed because this tournament has ended.'
+                },
+                { status: 400 }
+            );
         }
 
         // Enforce tournament capacity

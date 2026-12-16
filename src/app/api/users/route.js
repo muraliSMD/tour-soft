@@ -3,8 +3,11 @@ import connectDB from '@/lib/db';
 import User from '@/models/User';
 import Academy from '@/models/Academy';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
+import { hashOtp } from '@/lib/mailer';
 
 // GET /api/users - Get users scoped to active tenant
 export async function GET(req) {
@@ -75,7 +78,9 @@ export async function POST(req) {
             pincode,
             city,
             state,
-            country
+            country,
+            otp,
+            otpToken
         } = body;
         if (!name || typeof name !== 'string' || !name.trim()) {
             return NextResponse.json({ message: 'Name is required' }, { status: 400 });
@@ -97,6 +102,38 @@ export async function POST(req) {
         const requestedRole = role || 'player';
         if (user.role !== 'owner' && (requestedRole === 'owner' || requestedRole === 'admin')) {
             return NextResponse.json({ message: 'Not authorized to create owner or admin accounts' }, { status: 403 });
+        }
+
+        // Require stateless verified 6-digit Email OTP when creating an Admin account (zero pre-OTP DB writes)
+        if (requestedRole === 'admin') {
+            const cleanOtp = typeof otp === 'string' ? otp.trim() : '';
+            const cleanToken = typeof otpToken === 'string' ? otpToken.trim() : '';
+            if (!/^\d{6}$/.test(cleanOtp) || !cleanToken) {
+                return NextResponse.json(
+                    { message: 'Please send and enter a valid 6-digit Email OTP to create an Admin account.' },
+                    { status: 400 }
+                );
+            }
+            let decoded;
+            try {
+                decoded = jwt.verify(cleanToken, process.env.JWT_SECRET);
+            } catch {
+                return NextResponse.json(
+                    { message: 'OTP has expired. Please send a new 6-digit OTP.' },
+                    { status: 400 }
+                );
+            }
+            if (decoded?.purpose !== 'admin-create' || decoded.email !== normalizedEmail) {
+                return NextResponse.json(
+                    { message: 'OTP does not match this email address. Please send a new OTP.' },
+                    { status: 400 }
+                );
+            }
+            const actualBuf = Buffer.from(hashOtp(cleanOtp), 'utf8');
+            const expectedBuf = Buffer.from(String(decoded.otpHash || ''), 'utf8');
+            if (actualBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(actualBuf, expectedBuf)) {
+                return NextResponse.json({ message: 'Invalid 6-digit OTP code.' }, { status: 400 });
+            }
         }
 
         const salt = await bcrypt.genSalt(10);

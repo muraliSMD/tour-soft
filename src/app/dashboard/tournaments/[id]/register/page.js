@@ -57,6 +57,31 @@ export default function TournamentRegisterPage() {
         }
     };
 
+    const isTournamentClosed = activeTournament && activeTournament.status !== 'Draft';
+
+    if (isTournamentClosed) {
+        return (
+            <div className="max-w-xl mx-auto py-10">
+                <Card className="p-8 text-center space-y-4">
+                    <h2 className="text-2xl font-bold text-white">Registration Closed</h2>
+                    <p className="text-sm text-text-muted leading-relaxed">
+                        {activeTournament.status === 'Active'
+                            ? `${activeTournament.title} is already Active. Players cannot self-register — only the hosting academy admin can add teams now.`
+                            : `${activeTournament.title} has already ended.`}
+                    </p>
+                    <div className="pt-2 flex justify-center gap-3">
+                        <Button variant="secondary" onClick={() => router.back()}>
+                            Go Back
+                        </Button>
+                        <Button onClick={() => router.push(`/dashboard/player/${params.id}`)}>
+                            View Live Matches &amp; Brackets
+                        </Button>
+                    </div>
+                </Card>
+            </div>
+        );
+    }
+
     return (
         <div className="max-w-3xl mx-auto space-y-6">
             <div>

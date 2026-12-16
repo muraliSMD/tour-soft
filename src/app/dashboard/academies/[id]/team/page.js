@@ -28,6 +28,10 @@ export default function AcademyTeamPage({ params }) {
     const [members, setMembers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [inviteEmail, setInviteEmail] = useState('');
+    const [inviteOtp, setInviteOtp] = useState('');
+    const [inviteOtpToken, setInviteOtpToken] = useState('');
+    const [otpSent, setOtpSent] = useState(false);
+    const [sendingOtp, setSendingOtp] = useState(false);
     const [inviting, setInviting] = useState(false);
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
@@ -56,6 +60,30 @@ export default function AcademyTeamPage({ params }) {
 
     const isInviteValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim());
 
+    const handleSendOtp = async () => {
+        if (!isInviteValid || sendingOtp) return;
+        setSendingOtp(true);
+        setError(null);
+        setSuccess(null);
+        try {
+            const res = await api.post('/users/send-otp', {
+                email: inviteEmail.trim(),
+                allowExisting: true
+            });
+            setInviteOtpToken(res.data?.otpToken || '');
+            setOtpSent(true);
+            setSuccess(
+                res.data?.devOtp
+                    ? `${res.data.message} (Dev OTP: ${res.data.devOtp})`
+                    : (res.data?.message || '6-digit OTP sent to email.')
+            );
+        } catch (err) {
+            setError(err.response?.data?.message || 'Failed to send OTP');
+        } finally {
+            setSendingOtp(false);
+        }
+    };
+
     const handleInvite = async (e) => {
         e.preventDefault();
         if (!isInviteValid || inviting) return;
@@ -64,12 +92,20 @@ export default function AcademyTeamPage({ params }) {
         setSuccess(null);
 
         try {
-             const res = await api.post(`/academies/${id}/members`, { email: inviteEmail.trim(), role: 'admin' });
+             const res = await api.post(`/academies/${id}/members`, {
+                 email: inviteEmail.trim(),
+                 role: 'admin',
+                 otp: inviteOtp.trim(),
+                 otpToken: inviteOtpToken
+             });
              const data = res.data;
 
             if (data.success) {
                 setSuccess(data.message || 'User added successfully');
                 setInviteEmail('');
+                setInviteOtp('');
+                setInviteOtpToken('');
+                setOtpSent(false);
                 fetchMembers(); // refresh list
             } else {
                 setError(data.error);
@@ -100,28 +136,60 @@ export default function AcademyTeamPage({ params }) {
                         </div>
                     )}
 
-                    <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-end">
-                        <div className="flex-1">
-                            <label className="block text-sm font-medium text-text-muted mb-1.5">User Email</label>
-                             <input
+                    <form onSubmit={handleInvite} className="space-y-4">
+                        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+                            <div className="flex-1">
+                                <label className="block text-sm font-medium text-text-muted mb-1.5">Admin Email</label>
+                                <input
                                     type="email"
                                     required
                                     value={inviteEmail}
-                                    onChange={(e) => setInviteEmail(e.target.value)}
+                                    onChange={(e) => {
+                                        setInviteEmail(e.target.value);
+                                        setOtpSent(false);
+                                        setInviteOtp('');
+                                        setInviteOtpToken('');
+                                    }}
                                     className="w-full bg-background border border-white/10 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                                     placeholder="Enter email address"
-                            />
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleSendOtp}
+                                disabled={sendingOtp || !isInviteValid}
+                                className="bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 px-4 py-2.5 rounded-lg text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                {sendingOtp ? 'Sending...' : (otpSent ? 'Resend OTP' : 'Send 6-Digit OTP')}
+                            </button>
                         </div>
-                        <button
-                            type="submit"
-                            disabled={inviting || !isInviteValid}
-                            className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                             {inviting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                             Add Admin
-                        </button>
+
+                        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+                            <div className="flex-1">
+                                <label className="block text-sm font-medium text-text-muted mb-1.5">
+                                    6-Digit Email OTP <span className="text-xs opacity-70">(Required for new admin accounts)</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={6}
+                                    value={inviteOtp}
+                                    onChange={(e) => setInviteOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    placeholder="000000"
+                                    className="w-full bg-background border border-white/10 rounded-lg px-4 py-2.5 text-white font-mono tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={inviting || !isInviteValid}
+                                className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 rounded-lg font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            >
+                                {inviting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                                Add Admin
+                            </button>
+                        </div>
                     </form>
-                    <p className="text-[10px] sm:text-xs text-text-muted mt-3 italic">Existing users are linked immediately; new emails receive a generated temporary password shown above.</p>
+                    <p className="text-[10px] sm:text-xs text-text-muted mt-3 italic">Click Send 6-Digit OTP to verify new admin emails before creating the account.</p>
                 </div>
             )}
 

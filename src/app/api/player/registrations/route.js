@@ -22,7 +22,7 @@ export async function GET(req) {
             : { user: user._id };
 
         const registrations = await Registration.find(query)
-            .populate('tournament', 'title game startDate entryFee')
+            .populate('tournament', 'title game format event status startDate endDate entryFee academy')
             .sort('-createdAt');
 
         return NextResponse.json(registrations);

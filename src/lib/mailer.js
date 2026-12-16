@@ -10,37 +10,40 @@ function extractEmail(address) {
     return (match ? match[1] : String(address || '')).trim().toLowerCase();
 }
 
-function buildVerificationEmailHtml({ name, verifyUrl }) {
-    const safeName = String(name || 'Player').replace(/[<>]/g, '');
+export function generateSixDigitOtp() {
+    return String(crypto.randomInt(100000, 1000000));
+}
+
+export function hashOtp(otp) {
+    return crypto.createHash('sha256').update(String(otp).trim()).digest('hex');
+}
+
+function buildOtpEmailHtml({ name, otp, title, subtitle }) {
+    const safeName = String(name || 'User').replace(/[<>]/g, '');
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Verify your TorSoft email</title>
+  <title>${title}</title>
 </head>
 <body style="margin:0; padding:24px 16px; background-color:#f4f5f7; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1f2937;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px; margin:0 auto; background-color:#ffffff; border:1px solid #e5e7eb; border-radius:12px;">
     <tr>
       <td style="padding:32px;">
         <p style="margin:0 0 12px; font-size:18px; font-weight:700; color:#111827;">TorSoft</p>
-        <h1 style="margin:0 0 16px; font-size:20px; font-weight:700; color:#111827;">Verify your email address</h1>
-        <p style="margin:0 0 16px; font-size:14px; line-height:1.6; color:#374151;">
+        <h1 style="margin:0 0 16px; font-size:20px; font-weight:700; color:#111827;">${title}</h1>
+        <p style="margin:0 0 12px; font-size:14px; line-height:1.6; color:#374151;">
           Hi ${safeName},
         </p>
         <p style="margin:0 0 24px; font-size:14px; line-height:1.6; color:#374151;">
-          Please confirm your email address to complete your TorSoft player registration. Your account will be created as soon as you verify.
+          ${subtitle}
         </p>
-        <p style="margin:0 0 24px;">
-          <a href="${verifyUrl}" style="display:inline-block; background-color:#111827; color:#ffffff; font-weight:600; font-size:14px; text-decoration:none; padding:12px 24px; border-radius:8px;">
-            Verify Email Address
-          </a>
-        </p>
-        <p style="margin:0 0 12px; font-size:12px; line-height:1.5; color:#6b7280;">
-          This link expires in 1 hour. If you did not request this registration, you can safely ignore this email.
-        </p>
-        <p style="margin:0; font-size:12px; line-height:1.5; color:#6b7280; word-break:break-all;">
-          Direct link: ${verifyUrl}
+        <div style="margin:0 0 24px; padding:18px; background-color:#f9fafb; border:1px solid #e5e7eb; border-radius:10px; text-align:center;">
+          <span style="font-family:monospace; font-size:32px; font-weight:800; letter-spacing:8px; color:#111827;">${otp}</span>
+        </div>
+        <p style="margin:0; font-size:12px; line-height:1.5; color:#6b7280;">
+          This 6-digit verification code expires in <strong>10 minutes</strong>. Do not share this code with anyone.
         </p>
       </td>
     </tr>
@@ -66,8 +69,6 @@ async function sendEmail({ to, subject, html, text }) {
     const userEmail = extractEmail(user);
     const isGmailSmtp = host.toLowerCase().includes('gmail.com');
 
-    // Gmail SMTP rewrites/penalizes mismatched From domains (SPF/DKIM alignment failure -> Spam).
-    // Always align From with SMTP_USER on Gmail SMTP and set configured address as replyTo.
     let from = configuredFrom || `TorSoft <${user}>`;
     let replyTo;
     if (isGmailSmtp && configuredFromEmail && configuredFromEmail !== userEmail) {
@@ -105,14 +106,22 @@ async function sendEmail({ to, subject, html, text }) {
     }
 }
 
-export async function sendVerificationEmail({ to, name, verifyUrl }) {
-    const subject = 'Confirm your TorSoft account email';
-    const html = buildVerificationEmailHtml({ name, verifyUrl });
-    const text = `Hi ${name || 'Player'},\n\nPlease confirm your email address to complete your TorSoft player registration:\n${verifyUrl}\n\nThis link expires in 1 hour. If you did not request this, you can safely ignore this email.`;
+export async function sendOtpEmail({ to, name, otp, purpose = 'player-signup' }) {
+    const isAdmin = purpose === 'admin-create';
+    const subject = isAdmin
+        ? `TorSoft Admin Verification Code: ${otp}`
+        : `TorSoft Verification Code: ${otp}`;
+    const title = isAdmin ? 'Verify Admin Account Email' : 'Verify Your Email Address';
+    const subtitle = isAdmin
+        ? 'Use the 6-digit verification code below to confirm this email address and complete creating your TorSoft Academy Admin account.'
+        : 'Use the 6-digit verification code below to verify your email address and complete creating your TorSoft player account.';
+
+    const html = buildOtpEmailHtml({ name, otp, title, subtitle });
+    const text = `Hi ${name || 'User'},\n\n${subtitle}\n\nYour 6-digit OTP code: ${otp}\n\nThis code expires in 10 minutes.`;
 
     const result = await sendEmail({ to, subject, html, text });
     if (!result.sent) {
-        console.log(`\n[TorSoft Email Verification] To: ${to}\nVerify URL: ${verifyUrl}\n`);
+        console.log(`\n[TorSoft Email OTP (${purpose})] To: ${to} | OTP: ${otp}\n`);
     }
     return result;
 }

@@ -109,10 +109,14 @@ export default function PublicRegistrationPage() {
             });
             
             if (res.data?.requiresVerification) {
-                popup.info(
-                    res.data.message || `A verification link has been sent to ${formData.email.trim()}. Please verify your email first, then return here to complete registration.`,
-                    'Verify Your Email'
+                if (res.data.otpToken && typeof window !== 'undefined') {
+                    sessionStorage.setItem('pendingOtpToken', res.data.otpToken);
+                }
+                await popup.info(
+                    res.data.message || `A 6-digit OTP has been sent to ${formData.email.trim()}. Enter it on the verification screen to activate your account.`,
+                    'Enter 6-Digit OTP'
                 );
+                router.push(`/verify-email?email=${encodeURIComponent(formData.email.trim())}`);
                 return;
             }
 
@@ -198,6 +202,29 @@ export default function PublicRegistrationPage() {
                     <h1 className="text-2xl font-bold mb-2">Error</h1>
                     <p className="text-text-muted">{error}</p>
                 </div>
+            </div>
+        );
+    }
+
+    if (tournament && tournament.status !== 'Draft') {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-background p-4">
+                <Card className="w-full max-w-md p-8 text-center space-y-4">
+                    <h2 className="text-2xl font-bold text-white">Registration Closed</h2>
+                    <p className="text-sm text-text-muted leading-relaxed">
+                        {tournament.status === 'Active'
+                            ? `${tournament.title} has already started. Self-registration is closed — only the hosting academy admin can add teams now.`
+                            : `${tournament.title} has already ended.`}
+                    </p>
+                    <div className="pt-2 flex flex-col gap-2.5">
+                        <Link href={`/tournaments/${params.id}`} className="w-full">
+                            <Button className="w-full">View Live Scores &amp; Brackets</Button>
+                        </Link>
+                        <Link href="/tournamentdetails" className="w-full">
+                            <Button variant="secondary" className="w-full">Browse Open Tournaments</Button>
+                        </Link>
+                    </div>
+                </Card>
             </div>
         );
     }

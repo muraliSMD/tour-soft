@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Mail, ExternalLink, RefreshCw } from 'lucide-react';
+import { Eye, EyeOff, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
+import api from '@/lib/axios';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Card from '@/components/ui/Card';
@@ -13,7 +14,7 @@ import { getDashboardBase } from '@/lib/routes';
 
 export default function SignupPage() {
   const router = useRouter();
-  const { register, isLoading, isError, isSuccess, message, user, activeTenantSlug } = useAuthStore();
+  const { register, setAuthUser, isLoading, isError, message, user, activeTenantSlug } = useAuthStore();
   const [redirectUrl] = useState(() => {
       if (typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
@@ -40,7 +41,10 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [verificationState, setVerificationState] = useState(null); // { email, message, emailSent, devVerificationUrl }
+  const [verificationState, setVerificationState] = useState(null); // { email, message, emailSent, devOtp }
+  const [otpInput, setOtpInput] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resending, setResending] = useState(false);
 
   useEffect(() => {
@@ -98,11 +102,14 @@ export default function SignupPage() {
       try {
           const result = await register(buildRegisterPayload());
           if (result?.requiresVerification) {
+              setOtpInput('');
+              setOtpError('');
               setVerificationState({
                   email: result.email || email.trim().toLowerCase(),
+                  otpToken: result.otpToken || '',
                   message: result.message,
                   emailSent: result.emailSent,
-                  devVerificationUrl: result.devVerificationUrl
+                  devOtp: result.devOtp
               });
           }
       } catch {
@@ -110,21 +117,49 @@ export default function SignupPage() {
       }
   };
 
+  const handleVerifyOtp = async (e) => {
+      e.preventDefault();
+      const cleanOtp = otpInput.trim();
+      if (!/^\d{6}$/.test(cleanOtp) || verifyingOtp) return;
+      setVerifyingOtp(true);
+      setOtpError('');
+      try {
+          const res = await api.post('/auth/verify-email', {
+              otpToken: verificationState.otpToken,
+              otp: cleanOtp
+          });
+          const data = res.data;
+          setAuthUser(data);
+          const nextTarget =
+              data.redirectUrl && data.redirectUrl.startsWith('/') && !data.redirectUrl.startsWith('//')
+                  ? data.redirectUrl
+                  : getDashboardBase(data, data.academySlug);
+          router.replace(nextTarget);
+      } catch (err) {
+          setOtpError(err.response?.data?.message || 'Invalid or expired OTP code');
+      } finally {
+          setVerifyingOtp(false);
+      }
+  };
+
   const handleResend = async () => {
       if (resending) return;
       setResending(true);
+      setOtpError('');
       try {
           const result = await register(buildRegisterPayload());
           if (result?.requiresVerification) {
+              setOtpInput('');
               setVerificationState({
                   email: result.email || email.trim().toLowerCase(),
+                  otpToken: result.otpToken || '',
                   message: result.message,
                   emailSent: result.emailSent,
-                  devVerificationUrl: result.devVerificationUrl
+                  devOtp: result.devOtp
               });
           }
-      } catch {
-          // Error stored in useAuthStore
+      } catch (err) {
+          setOtpError(err.response?.data?.message || 'Failed to resend OTP');
       } finally {
           setResending(false);
       }
@@ -134,16 +169,16 @@ export default function SignupPage() {
       return (
           <Card className="p-8 backdrop-blur-xl bg-surface/80 border-white/10 shadow-2xl text-center space-y-5">
               <div className="w-14 h-14 rounded-full bg-primary/15 border border-primary/35 text-primary flex items-center justify-center mx-auto">
-                  <Mail size={28} />
+                  <ShieldCheck size={28} />
               </div>
               <div>
-                  <h1 className="text-2xl font-bold text-white">Verify Your Email</h1>
+                  <h1 className="text-2xl font-bold text-white">Enter 6-Digit OTP</h1>
                   <p className="text-sm text-text-muted mt-2 leading-relaxed">
                       {verificationState.emailSent ? (
                           <>
-                              We&apos;ve sent a verification link to{' '}
+                              We sent a 6-digit verification code to{' '}
                               <span className="text-white font-semibold">{verificationState.email}</span>.
-                              Click the link in your email to verify and complete creating your player account.
+                              Enter it below to create your account.
                           </>
                       ) : (
                           verificationState.message
@@ -151,22 +186,40 @@ export default function SignupPage() {
                   </p>
               </div>
 
-              {verificationState.devVerificationUrl && (
-                  <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/30 text-left space-y-2">
-                      <p className="text-xs font-semibold text-primary">
-                          Development Preview (Email provider not configured in .env yet)
-                      </p>
-                      <a
-                          href={verificationState.devVerificationUrl}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-primary/20 hover:bg-primary/30 border border-primary/40 px-3 py-2 rounded-lg transition-colors"
-                      >
-                          <ExternalLink size={14} />
-                          Click Here to Verify Email &amp; Create Account
-                      </a>
+              {verificationState.devOtp && (
+                  <div className="p-3 rounded-xl bg-primary/10 border border-primary/30 text-xs text-primary">
+                      Dev Preview OTP: <span className="font-mono font-bold text-base tracking-widest text-white ml-1">{verificationState.devOtp}</span>
                   </div>
               )}
 
-              <div className="pt-2 flex flex-col gap-2.5">
+              {otpError && (
+                  <div className="p-3 rounded bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+                      {otpError}
+                  </div>
+              )}
+
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
+                  <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={otpInput}
+                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="000000"
+                      className="w-full text-center font-mono text-2xl font-bold tracking-[0.5em] bg-background/60 border border-white/15 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-primary"
+                      autoFocus
+                      required
+                  />
+                  <Button
+                      type="submit"
+                      className="w-full"
+                      disabled={verifyingOtp || otpInput.length !== 6}
+                  >
+                      {verifyingOtp ? <Loader size="small" /> : 'Verify OTP & Create Account'}
+                  </Button>
+              </form>
+
+              <div className="pt-1 flex flex-col gap-2">
                   <Button
                       type="button"
                       variant="secondary"
@@ -175,13 +228,18 @@ export default function SignupPage() {
                       disabled={resending}
                   >
                       <RefreshCw size={15} className={`mr-1.5 ${resending ? 'animate-spin' : ''}`} />
-                      {resending ? 'Resending Link...' : 'Resend Verification Link'}
+                      {resending ? 'Resending OTP...' : 'Resend 6-Digit OTP'}
                   </Button>
                   <button
                       type="button"
-                      onClick={() => setVerificationState(null)}
-                      className="text-xs text-text-muted hover:text-white transition-colors py-1 cursor-pointer"
+                      onClick={() => {
+                          setVerificationState(null);
+                          setOtpInput('');
+                          setOtpError('');
+                      }}
+                      className="text-xs text-text-muted hover:text-white transition-colors py-1 cursor-pointer inline-flex items-center justify-center gap-1"
                   >
+                      <Mail size={12} />
                       Use a different email address
                   </button>
               </div>
