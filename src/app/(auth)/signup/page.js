@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
+import PasswordStrengthMeter from '@/components/ui/PasswordStrengthMeter';
 import useAuthStore from '@/store/useAuthStore';
 import { getDashboardBase } from '@/lib/routes';
 
@@ -37,15 +38,22 @@ export default function SignupPage() {
 
   const { name, email, password, confirmPassword, academyChoice, customAcademyName } = formData;
   const [academies, setAcademies] = useState([]);
-  const [passwordError, setPasswordError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [verificationState, setVerificationState] = useState(null); // { email, message, emailSent, devOtp }
+  const [verificationState, setVerificationState] = useState(null); // { email, otpToken, message, emailSent, devOtp }
   const [otpInput, setOtpInput] = useState('');
   const [otpError, setOtpError] = useState('');
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resending, setResending] = useState(false);
+
+  const passwordsMatch =
+      password.trim().length >= 6 &&
+      confirmPassword.length > 0 &&
+      password === confirmPassword;
+  const passwordsMismatch =
+      confirmPassword.length > 0 && password !== confirmPassword;
 
   useEffect(() => {
       let active = true;
@@ -60,25 +68,15 @@ export default function SignupPage() {
       return () => { active = false; };
   }, []);
 
-  const isSignupValid =
-      name.trim().length > 0 &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) &&
-      password.trim().length >= 6 &&
-      password === confirmPassword &&
-      acceptedTerms;
-
-  useEffect(() => {
-    if (user) {
-        const target = redirectUrl || getDashboardBase(user, activeTenantSlug);
-        router.push(target);
-    }
-  }, [user, router, redirectUrl, activeTenantSlug]);
-
   const onChange = (e) => {
+      const { name: fieldName, value } = e.target;
       setFormData((prevState) => ({
           ...prevState,
-          [e.target.name]: e.target.value,
+          [fieldName]: value,
       }));
+      if (fieldErrors[fieldName]) {
+          setFieldErrors((prev) => ({ ...prev, [fieldName]: '' }));
+      }
   };
 
   const buildRegisterPayload = () => ({
@@ -90,14 +88,37 @@ export default function SignupPage() {
       academyName: academyChoice === '__other__' ? customAcademyName.trim() : undefined
   });
 
+  const validateForm = () => {
+      const errors = {};
+      if (!name.trim()) {
+          errors.name = 'Full name is required.';
+      }
+      if (!email.trim()) {
+          errors.email = 'Email address is required.';
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+          errors.email = 'Please enter a valid email address.';
+      }
+      if (!password) {
+          errors.password = 'Password is required.';
+      } else if (password.trim().length < 6) {
+          errors.password = 'Password must be at least 6 characters.';
+      }
+      if (!confirmPassword) {
+          errors.confirmPassword = 'Please confirm your password.';
+      } else if (password !== confirmPassword) {
+          errors.confirmPassword = 'Passwords do not match.';
+      }
+      if (!acceptedTerms) {
+          errors.terms = 'You must agree to the Terms of Service and Privacy Policy.';
+      }
+      return errors;
+  };
+
   const onSubmit = async (e) => {
       e.preventDefault();
-      setPasswordError('');
-      
-      if (password !== confirmPassword) {
-          setPasswordError('Passwords do not match');
-          return;
-      }
+      const errors = validateForm();
+      setFieldErrors(errors);
+      if (Object.keys(errors).length > 0) return;
       
       try {
           const result = await register(buildRegisterPayload());
@@ -254,13 +275,13 @@ export default function SignupPage() {
         <p className="text-text-muted mt-2">Start exploring upcoming tournaments and players list</p>
       </div>
 
-      {(isError || passwordError) && (
+      {isError && (
           <div className="mb-4 p-3 rounded bg-red-500/10 border border-red-500/20 text-red-500 text-sm">
-              {passwordError || message}
+              {message}
           </div>
       )}
 
-      <form className="space-y-4" onSubmit={onSubmit}>
+      <form className="space-y-4" onSubmit={onSubmit} noValidate>
         <Input 
             label="Full Name" 
             name="name"
@@ -268,7 +289,8 @@ export default function SignupPage() {
             onChange={onChange}
             placeholder="John Doe" 
             className="bg-background/50"
-            required
+            error={fieldErrors.name}
+            success={name.trim().length > 1 && !fieldErrors.name}
         />
         
         <Input 
@@ -279,7 +301,8 @@ export default function SignupPage() {
             onChange={onChange}
             placeholder="name@company.com" 
             className="bg-background/50"
-            required
+            error={fieldErrors.email}
+            success={/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && !fieldErrors.email}
         />
 
         {/* Optional Academy / Club Selection */}
@@ -314,28 +337,31 @@ export default function SignupPage() {
             )}
         </div>
         
-        <Input 
-            label="Password" 
-            name="password"
-            type={showPassword ? "text" : "password"} 
-            value={password}
-            onChange={onChange}
-            placeholder="••••••••" 
-            className="bg-background/50"
-            required
-            minLength={6}
-            rightElement={
-                <button 
-                    type="button" 
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="text-text-muted hover:text-white transition-colors"
-                >
-                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                </button>
-            }
-        />
+        <div>
+            <Input 
+                label="Password" 
+                name="password"
+                type={showPassword ? "text" : "password"} 
+                value={password}
+                onChange={onChange}
+                placeholder="••••••••" 
+                className="bg-background/50"
+                error={fieldErrors.password}
+                success={password.trim().length >= 8 && !fieldErrors.password}
+                rightElement={
+                    <button 
+                        type="button" 
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="text-text-muted hover:text-white transition-colors"
+                    >
+                        {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                    </button>
+                }
+            />
+            <PasswordStrengthMeter password={password} />
+        </div>
 
-         <Input 
+        <Input 
             label="Confirm Password" 
             name="confirmPassword"
             type={showConfirmPassword ? "text" : "password"} 
@@ -343,8 +369,9 @@ export default function SignupPage() {
             onChange={onChange}
             placeholder="••••••••" 
             className="bg-background/50"
-            required
-            minLength={6}
+            error={fieldErrors.confirmPassword || (passwordsMismatch ? 'Passwords do not match.' : '')}
+            success={passwordsMatch}
+            successMessage="Passwords match ✓"
             rightElement={
                 <button 
                     type="button" 
@@ -356,21 +383,30 @@ export default function SignupPage() {
             }
         />
 
-        <div className="flex items-center gap-2 text-sm text-text-muted py-2">
-            <input
-                type="checkbox"
-                checked={acceptedTerms}
-                onChange={(e) => setAcceptedTerms(e.target.checked)}
-                className="rounded border-white/10 bg-background/50 text-primary focus:ring-primary"
-                id="terms"
-                required
-            />
-            <label htmlFor="terms">
-                I agree to the <Link href="#" className="text-primary hover:text-white">Terms of Service</Link> and <Link href="#" className="text-primary hover:text-white">Privacy Policy</Link>
-            </label>
+        <div className="py-1">
+            <div className="flex items-center gap-2 text-sm text-text-muted">
+                <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => {
+                        setAcceptedTerms(e.target.checked);
+                        if (fieldErrors.terms) {
+                            setFieldErrors((prev) => ({ ...prev, terms: '' }));
+                        }
+                    }}
+                    className="rounded border-white/10 bg-background/50 text-primary focus:ring-primary"
+                    id="terms"
+                />
+                <label htmlFor="terms">
+                    I agree to the <Link href="#" className="text-primary hover:text-white">Terms of Service</Link> and <Link href="#" className="text-primary hover:text-white">Privacy Policy</Link>
+                </label>
+            </div>
+            {fieldErrors.terms && (
+                <p className="mt-1 text-xs text-red-400">{fieldErrors.terms}</p>
+            )}
         </div>
 
-        <Button className="w-full" disabled={isLoading || !isSignupValid}>
+        <Button className="w-full" disabled={isLoading}>
             {isLoading ? <Loader size="small" /> : 'Create Account'}
         </Button>
       </form>

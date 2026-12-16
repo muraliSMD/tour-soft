@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import PasswordStrengthMeter from '@/components/ui/PasswordStrengthMeter';
 import api from '@/lib/axios';
 
 const buildInitialFormData = (user, currentUserRole, academies) => {
@@ -57,6 +58,7 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
     const [otpSentTo, setOtpSentTo] = useState('');
     const [sendingOtp, setSendingOtp] = useState(false);
     const [otpStatus, setOtpStatus] = useState({ type: '', text: '' });
+    const [fieldErrors, setFieldErrors] = useState({});
 
     // Simple option lists for demo
     const countries = ["India", "USA", "UK", "Canada", "Australia"];
@@ -68,6 +70,9 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
 
     const handleChange = (e) => {
         const { name, value } = e.target;
+        if (fieldErrors[name]) {
+            setFieldErrors(prev => ({ ...prev, [name]: '' }));
+        }
         if (name === 'email' && otpSentTo && value.trim().toLowerCase() !== otpSentTo) {
             setOtpSentTo('');
             setOtpStatus({ type: '', text: '' });
@@ -104,17 +109,36 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
         }
     };
 
-    const isFormValid =
-        formData.name.trim().length > 0 &&
-        isEmailValid &&
-        (user
-            ? (formData.password === '' || formData.password.trim().length >= 6)
-            : formData.password.trim().length >= 6) &&
-        (!requiresAdminOtp || (Boolean(formData.otpToken) && /^\d{6}$/.test((formData.otp || '').trim())));
-
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!isFormValid || saving) return;
+        if (saving) return;
+
+        const errs = {};
+        if (!formData.name.trim()) errs.name = 'Full name is required.';
+        if (!formData.email.trim()) {
+            errs.email = 'Email address is required.';
+        } else if (!isEmailValid) {
+            errs.email = 'Please enter a valid email address.';
+        }
+        if (!user) {
+            if (!formData.password) {
+                errs.password = 'Password is required.';
+            } else if (formData.password.trim().length < 6) {
+                errs.password = 'Password must be at least 6 characters.';
+            }
+        } else if (formData.password && formData.password.trim().length < 6) {
+            errs.password = 'New password must be at least 6 characters.';
+        }
+        if (requiresAdminOtp) {
+            if (!formData.otpToken) {
+                errs.otp = 'Please click "Send OTP" to send a 6-digit code to this email first.';
+            } else if (!/^\d{6}$/.test((formData.otp || '').trim())) {
+                errs.otp = 'Please enter the 6-digit OTP code sent to this email.';
+            }
+        }
+        setFieldErrors(errs);
+        if (Object.keys(errs).length > 0) return;
+
         setSaving(true);
         try {
             await onSave({
@@ -150,7 +174,7 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                 </div>
 
                 {/* Scrollable Form + Pinned Footer */}
-                <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+                <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0" noValidate>
                     <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-4">
                         <div>
                             <label className="block text-sm font-medium text-text-muted mb-1">Name</label>
@@ -159,10 +183,12 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                 name="name"
                                 value={formData.name}
                                 onChange={handleChange}
-                                className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                className={`w-full bg-background border rounded-lg px-3.5 py-2 text-white focus:outline-none transition-colors ${
+                                    fieldErrors.name ? 'border-red-500 border-b-2' : 'border-white/10 focus:border-primary/50'
+                                }`}
                                 placeholder="Full Name"
-                                required
                             />
+                            {fieldErrors.name && <p className="mt-1 text-xs text-red-400">{fieldErrors.name}</p>}
                         </div>
 
                         <div>
@@ -173,9 +199,10 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                     name="email"
                                     value={formData.email}
                                     onChange={handleChange}
-                                    className="flex-1 bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-60"
+                                    className={`flex-1 bg-background border rounded-lg px-3.5 py-2 text-white focus:outline-none transition-colors disabled:opacity-60 ${
+                                        fieldErrors.email ? 'border-red-500 border-b-2' : 'border-white/10 focus:border-primary/50'
+                                    }`}
                                     placeholder="email@example.com"
-                                    required
                                     disabled={!!user && currentUserRole !== 'owner'}
                                 />
                                 {requiresAdminOtp && (
@@ -189,6 +216,7 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                     </button>
                                 )}
                             </div>
+                            {fieldErrors.email && <p className="mt-1 text-xs text-red-400">{fieldErrors.email}</p>}
                             {requiresAdminOtp && otpStatus.text && (
                                 <p className={`text-xs mt-1.5 ${otpStatus.type === 'error' ? 'text-red-400' : 'text-green-400'}`}>
                                     {otpStatus.text}
@@ -197,7 +225,7 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                         </div>
 
                         {requiresAdminOtp && (
-                            <div className="p-3.5 rounded-xl bg-background/70 border border-primary/25 space-y-2">
+                            <div className={`p-3.5 rounded-xl bg-background/70 border space-y-2 ${fieldErrors.otp ? 'border-red-500/60' : 'border-primary/25'}`}>
                                 <label className="flex items-center gap-1.5 text-xs font-semibold text-primary">
                                     <ShieldCheck size={14} />
                                     6-Digit Email Verification OTP (Required for Admin)
@@ -208,16 +236,17 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                     maxLength={6}
                                     name="otp"
                                     value={formData.otp || ''}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                        if (fieldErrors.otp) setFieldErrors(prev => ({ ...prev, otp: '' }));
                                         setFormData(prev => ({
                                             ...prev,
                                             otp: e.target.value.replace(/\D/g, '').slice(0, 6)
-                                        }))
-                                    }
+                                        }));
+                                    }}
                                     placeholder="Enter 6-digit OTP"
                                     className="w-full bg-surface border border-white/10 rounded-lg px-3.5 py-2 text-white font-mono tracking-[0.35em] text-center focus:outline-none focus:border-primary"
-                                    required
                                 />
+                                {fieldErrors.otp && <p className="text-xs text-red-400">{fieldErrors.otp}</p>}
                             </div>
                         )}
 
@@ -322,10 +351,10 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                     name="password"
                                     value={formData.password}
                                     onChange={handleChange}
-                                    className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 pr-10 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                    className={`w-full bg-background border rounded-lg px-3.5 py-2 pr-10 text-white focus:outline-none transition-colors ${
+                                        fieldErrors.password ? 'border-red-500 border-b-2' : 'border-white/10 focus:border-primary/50'
+                                    }`}
                                     placeholder={user ? "********" : "Enter password (min 6 chars)"}
-                                    required={!user}
-                                    minLength={6}
                                 />
                                 <button
                                     type="button"
@@ -335,6 +364,8 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </button>
                             </div>
+                            {fieldErrors.password && <p className="mt-1 text-xs text-red-400">{fieldErrors.password}</p>}
+                            <PasswordStrengthMeter password={formData.password} />
                         </div>
 
                         <div>
@@ -375,8 +406,8 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                         </button>
                         <button
                             type="submit"
-                            disabled={saving || !isFormValid}
-                            className="px-5 py-2 text-sm bg-primary hover:bg-[#f0e300] text-[#171717] rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled={saving}
+                            className="px-5 py-2 text-sm bg-primary hover:bg-[#f0e300] text-[#171717] rounded-lg font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                             {saving ? 'Saving...' : (user ? 'Save Changes' : 'Create User')}
                         </button>

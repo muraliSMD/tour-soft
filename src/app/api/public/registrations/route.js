@@ -18,24 +18,17 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Missing required fields' }, { status: 400 });
         }
 
-        // Verify authenticated user from JWT if provided (never trust raw body.userId)
-        let userId = null;
-        if (req.headers.get('authorization')?.startsWith('Bearer')) {
-            try {
-                const authedUser = await protect(req);
-                userId = authedUser?._id || null;
-            } catch {
-                // Ignore invalid token on public endpoint; fall back to email lookup
-            }
+        // Require logged-in player account — registrations must happen from authenticated dashboard
+        let authedUser;
+        try {
+            authedUser = await protect(req);
+        } catch {
+            return NextResponse.json(
+                { message: 'Please register as a player and log in to register for a tournament.' },
+                { status: 401 }
+            );
         }
-        
-        if (!userId && email && typeof email === 'string') {
-             const normalizedEmail = email.trim().toLowerCase();
-             const existingUser = await User.findOne({ email: normalizedEmail });
-             if (existingUser) {
-                 userId = existingUser._id;
-             }
-        }
+        const userId = authedUser._id;
 
 
         const tournament = await Tournament.findById(tournamentId);

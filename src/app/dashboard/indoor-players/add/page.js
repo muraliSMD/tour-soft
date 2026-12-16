@@ -27,10 +27,12 @@ export default function AddMemberPage() {
     });
 
     const [submitting, setSubmitting] = useState(false);
+    const [fieldErrors, setFieldErrors] = useState({});
 
     // Inline Custom Batch Creator state
     const [showNewBatchForm, setShowNewBatchForm] = useState(false);
     const [newBatch, setNewBatch] = useState({ name: '', startTime: '', endTime: '' });
+    const [batchErrors, setBatchErrors] = useState({});
     const [creatingBatch, setCreatingBatch] = useState(false);
 
     useEffect(() => {
@@ -45,7 +47,14 @@ export default function AddMemberPage() {
         Boolean(newBatch.endTime);
 
     const handleCreateBatch = async () => {
-        if (!isNewBatchValid || creatingBatch) return;
+        if (creatingBatch) return;
+        const errs = {};
+        if (!newBatch.name.trim()) errs.name = 'Batch name is required.';
+        if (!newBatch.startTime) errs.startTime = 'Start time is required.';
+        if (!newBatch.endTime) errs.endTime = 'End time is required.';
+        setBatchErrors(errs);
+        if (Object.keys(errs).length > 0) return;
+
         setCreatingBatch(true);
         try {
             const created = await addBatch({
@@ -56,6 +65,7 @@ export default function AddMemberPage() {
             const label = created.label || formatBatchLabel(created.name, created.startTime, created.endTime);
             setFormData((prev) => ({ ...prev, batch: label }));
             setNewBatch({ name: '', startTime: '', endTime: '' });
+            setBatchErrors({});
             setShowNewBatchForm(false);
             popup.success(`Batch "${label}" created and selected!`, 'Batch Created');
         } catch (error) {
@@ -84,15 +94,23 @@ export default function AddMemberPage() {
         }
     };
 
-    const isFormValid =
-        formData.name.trim().length > 0 &&
-        Boolean(formData.batch) &&
-        Boolean(formData.joiningDate) &&
-        (formData.monthlyFee === '' || Number(formData.monthlyFee) >= 0);
-
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!isFormValid || submitting) return;
+        if (submitting) return;
+
+        const errs = {};
+        if (!formData.name.trim()) errs.name = 'Full name is required.';
+        if (formData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+            errs.email = 'Please enter a valid email address.';
+        }
+        if (!formData.batch) errs.batch = 'Please select a batch.';
+        if (!formData.joiningDate) errs.joiningDate = 'Joining date is required.';
+        if (formData.monthlyFee !== '' && Number(formData.monthlyFee) < 0) {
+            errs.monthlyFee = 'Monthly fee cannot be negative.';
+        }
+        setFieldErrors(errs);
+        if (Object.keys(errs).length > 0) return;
+
         setSubmitting(true);
         try {
             await addMember({
@@ -119,16 +137,26 @@ export default function AddMemberPage() {
             </div>
 
             <Card className="p-6">
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                     <div>
                         <label className="block text-sm font-medium text-text-muted mb-1">Full Name</label>
                         <input
                             type="text"
                             required
-                            className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white"
+                            className={`w-full bg-surface-highlight border rounded-lg px-4 py-2 text-white focus:outline-none ${
+                                fieldErrors.name
+                                    ? 'border-red-500 focus:border-red-500'
+                                    : 'border-white/10 focus:border-primary'
+                            }`}
                             value={formData.name}
-                            onChange={e => setFormData({ ...formData, name: e.target.value })}
+                            onChange={e => {
+                                setFormData({ ...formData, name: e.target.value });
+                                if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: '' }));
+                            }}
                         />
+                        {fieldErrors.name && (
+                            <p className="mt-1 text-xs text-red-400">{fieldErrors.name}</p>
+                        )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -145,10 +173,20 @@ export default function AddMemberPage() {
                             <label className="block text-sm font-medium text-text-muted mb-1">Email (Optional)</label>
                             <input
                                 type="email"
-                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white"
+                                className={`w-full bg-surface-highlight border rounded-lg px-4 py-2 text-white focus:outline-none ${
+                                    fieldErrors.email
+                                        ? 'border-red-500 focus:border-red-500'
+                                        : 'border-white/10 focus:border-primary'
+                                }`}
                                 value={formData.email}
-                                onChange={e => setFormData({ ...formData, email: e.target.value })}
+                                onChange={e => {
+                                    setFormData({ ...formData, email: e.target.value });
+                                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: '' }));
+                                }}
                             />
+                            {fieldErrors.email && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.email}</p>
+                            )}
                         </div>
                     </div>
 
@@ -221,34 +259,58 @@ export default function AddMemberPage() {
                                             type="text"
                                             placeholder="e.g. Junior Morning, Pro Evening, Weekend Batch"
                                             value={newBatch.name}
-                                            onChange={(e) => setNewBatch({ ...newBatch, name: e.target.value })}
-                                            className="w-full bg-surface border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-primary"
+                                            onChange={(e) => {
+                                                setNewBatch({ ...newBatch, name: e.target.value });
+                                                if (batchErrors.name) setBatchErrors((prev) => ({ ...prev, name: '' }));
+                                            }}
+                                            className={`w-full bg-surface border rounded-lg px-3 py-2 text-sm text-white focus:outline-none ${
+                                                batchErrors.name ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                            }`}
                                         />
+                                        {batchErrors.name && (
+                                            <p className="mt-1 text-xs text-red-400">{batchErrors.name}</p>
+                                        )}
                                     </div>
                                     <div>
                                         <label className="block text-xs text-text-muted mb-1">Start Time</label>
                                         <input
                                             type="time"
                                             value={newBatch.startTime}
-                                            onChange={(e) => setNewBatch({ ...newBatch, startTime: e.target.value })}
-                                            className="w-full bg-surface border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-primary"
+                                            onChange={(e) => {
+                                                setNewBatch({ ...newBatch, startTime: e.target.value });
+                                                if (batchErrors.startTime) setBatchErrors((prev) => ({ ...prev, startTime: '' }));
+                                            }}
+                                            className={`w-full bg-surface border rounded-lg px-3 py-2 text-sm text-white focus:outline-none ${
+                                                batchErrors.startTime ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                            }`}
                                         />
+                                        {batchErrors.startTime && (
+                                            <p className="mt-1 text-xs text-red-400">{batchErrors.startTime}</p>
+                                        )}
                                     </div>
                                     <div>
                                         <label className="block text-xs text-text-muted mb-1">End Time</label>
                                         <input
                                             type="time"
                                             value={newBatch.endTime}
-                                            onChange={(e) => setNewBatch({ ...newBatch, endTime: e.target.value })}
-                                            className="w-full bg-surface border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-primary"
+                                            onChange={(e) => {
+                                                setNewBatch({ ...newBatch, endTime: e.target.value });
+                                                if (batchErrors.endTime) setBatchErrors((prev) => ({ ...prev, endTime: '' }));
+                                            }}
+                                            className={`w-full bg-surface border rounded-lg px-3 py-2 text-sm text-white focus:outline-none ${
+                                                batchErrors.endTime ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                            }`}
                                         />
+                                        {batchErrors.endTime && (
+                                            <p className="mt-1 text-xs text-red-400">{batchErrors.endTime}</p>
+                                        )}
                                     </div>
                                     <div className="flex items-end">
                                         <Button
                                             type="button"
                                             size="sm"
                                             onClick={handleCreateBatch}
-                                            disabled={!isNewBatchValid || creatingBatch}
+                                            disabled={creatingBatch}
                                             className="w-full justify-center"
                                         >
                                             {creatingBatch ? 'Saving...' : 'Save & Use Batch'}
@@ -295,10 +357,20 @@ export default function AddMemberPage() {
                             <input
                                 type="date"
                                 required
-                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white"
+                                className={`w-full bg-surface-highlight border rounded-lg px-4 py-2 text-white focus:outline-none ${
+                                    fieldErrors.joiningDate
+                                        ? 'border-red-500 focus:border-red-500'
+                                        : 'border-white/10 focus:border-primary'
+                                }`}
                                 value={formData.joiningDate}
-                                onChange={e => setFormData({ ...formData, joiningDate: e.target.value })}
+                                onChange={e => {
+                                    setFormData({ ...formData, joiningDate: e.target.value });
+                                    if (fieldErrors.joiningDate) setFieldErrors((prev) => ({ ...prev, joiningDate: '' }));
+                                }}
                             />
+                            {fieldErrors.joiningDate && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.joiningDate}</p>
+                            )}
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-text-muted mb-1">Monthly Fee (₹)</label>
@@ -306,10 +378,20 @@ export default function AddMemberPage() {
                                 type="number"
                                 min="0"
                                 placeholder="e.g. 1500"
-                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white"
+                                className={`w-full bg-surface-highlight border rounded-lg px-4 py-2 text-white focus:outline-none ${
+                                    fieldErrors.monthlyFee
+                                        ? 'border-red-500 focus:border-red-500'
+                                        : 'border-white/10 focus:border-primary'
+                                }`}
                                 value={formData.monthlyFee}
-                                onChange={e => setFormData({ ...formData, monthlyFee: e.target.value })}
+                                onChange={e => {
+                                    setFormData({ ...formData, monthlyFee: e.target.value });
+                                    if (fieldErrors.monthlyFee) setFieldErrors((prev) => ({ ...prev, monthlyFee: '' }));
+                                }}
                             />
+                            {fieldErrors.monthlyFee && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.monthlyFee}</p>
+                            )}
                         </div>
                     </div>
 
@@ -324,7 +406,7 @@ export default function AddMemberPage() {
                         ></textarea>
                     </div>
 
-                    <Button type="submit" className="w-full mt-4" disabled={submitting || !isFormValid}>
+                    <Button type="submit" className="w-full mt-4" disabled={submitting}>
                         {submitting ? 'Adding...' : 'Add Member'}
                     </Button>
                 </form>

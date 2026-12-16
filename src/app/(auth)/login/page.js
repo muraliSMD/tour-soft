@@ -32,6 +32,7 @@ export default function LoginPage() {
       password: ''
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const { email, password } = formData;
 
@@ -44,16 +45,32 @@ export default function LoginPage() {
   }, [user, router, redirectUrl, activeTenantSlug]);
 
   const onChange = (e) => {
+      const { name, value } = e.target;
       setFormData((prevState) => ({
           ...prevState,
-          [e.target.name]: e.target.value,
+          [name]: value,
       }));
+      if (fieldErrors[name]) {
+          setFieldErrors((prev) => ({ ...prev, [name]: '' }));
+      }
   };
 
   const onSubmit = async (e) => {
       e.preventDefault();
+      const errors = {};
+      if (!email.trim()) {
+          errors.email = 'Email address is required.';
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+          errors.email = 'Please enter a valid email address.';
+      }
+      if (!password) {
+          errors.password = 'Password is required.';
+      }
+      setFieldErrors(errors);
+      if (Object.keys(errors).length > 0) return;
+
       try {
-          await login(formData);
+          await login({ email: email.trim(), password });
       } catch {
           // Error message is already stored in useAuthStore (isError / message)
       }
@@ -72,7 +89,7 @@ export default function LoginPage() {
           </div>
       )}
 
-      <form className="space-y-4" onSubmit={onSubmit}>
+      <form className="space-y-4" onSubmit={onSubmit} noValidate>
         <Input 
             label="Email" 
             name="email"
@@ -81,7 +98,7 @@ export default function LoginPage() {
             onChange={onChange}
             placeholder="name@company.com" 
             className="bg-background/50"
-            required
+            error={fieldErrors.email}
         />
         <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -97,7 +114,7 @@ export default function LoginPage() {
                 onChange={onChange}
                 placeholder="••••••••" 
                 className="bg-background/50"
-                required
+                error={fieldErrors.password}
                 rightElement={
                     <button 
                         type="button" 
@@ -110,14 +127,17 @@ export default function LoginPage() {
             />
         </div>
 
-        <Button className="w-full mt-2" disabled={isLoading || !email.trim() || !password}>
+        <Button className="w-full mt-2" disabled={isLoading}>
             {isLoading ? <Loader size="small" /> : 'Sign In'}
         </Button>
       </form>
 
       <p className="mt-8 text-center text-sm text-text-muted">
         Don&apos;t have an account?{' '}
-        <Link href="/signup" className="font-medium text-primary hover:text-primary-glow transition-colors">
+        <Link
+            href={redirectUrl ? `/signup?redirect=${encodeURIComponent(redirectUrl)}` : '/signup'}
+            className="font-medium text-primary hover:text-primary-glow transition-colors"
+        >
             Sign up
         </Link>
       </p>

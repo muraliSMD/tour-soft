@@ -34,9 +34,12 @@ export default function DashboardLayout({ children }) {
 
     useEffect(() => {
         if (isMounted && !user) {
-            router.replace('/login');
+            const target = pathname && pathname !== '/dashboard'
+                ? `/login?redirect=${encodeURIComponent(pathname)}`
+                : '/login';
+            router.replace(target);
         }
-    }, [user, router, isMounted]);
+    }, [user, router, isMounted, pathname]);
 
     if (!isMounted) return null;
 

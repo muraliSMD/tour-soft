@@ -1,73 +1,211 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { Building2, Calendar, Users, Award, UserCheck } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
+import Loader from '@/components/ui/Loader';
+import api from '@/lib/axios';
 import useRegistrationStore from '@/store/useRegistrationStore';
 import useAuthStore from '@/store/useAuthStore';
-import useTournamentStore from '@/store/useTournamentStore';
 import { popup } from '@/store/usePopupStore';
 
 export default function TournamentRegisterPage() {
     const params = useParams();
     const router = useRouter();
     const { user } = useAuthStore();
-    const { activeTournament } = useTournamentStore();
     const { registerTeam, isLoading, message, isError } = useRegistrationStore();
-    
+
+    const [tournament, setTournament] = useState(null);
+    const [loadingTournament, setLoadingTournament] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const [directoryPlayers, setDirectoryPlayers] = useState([]);
+    const [fieldErrors, setFieldErrors] = useState({});
+
     const [formData, setFormData] = useState({
         teamName: '',
-        paymentAmount: 500, // Default registration fee
-        teamMembers: [
-            { name: '', email: '', phone: '' },
-            { name: '', email: '', phone: '' }
-        ]
+        city: '',
+        player1Name: '',
+        player1Email: '',
+        player1Phone: '',
+        partnerName: '',
+        partnerEmail: '',
+        partnerPhone: ''
     });
 
-    const addTeamMember = () => {
-        setFormData({
-            ...formData,
-            teamMembers: [...formData.teamMembers, { name: '', email: '', phone: '' }]
+    const isPartnerEvent = useMemo(() => {
+        if (!tournament) return false;
+        const label = `${tournament.event || ''} ${tournament.format || ''}`.toLowerCase();
+        return label.includes('double') || label.includes('mixed') || label.includes('jumbled');
+    }, [tournament]);
+
+    useEffect(() => {
+        let active = true;
+        const fetchAll = async () => {
+            try {
+                const [tourRes, playersRes] = await Promise.all([
+                    fetch(`/api/public/tournaments/${params.id}`, { cache: 'no-store' }),
+                    api.get('/players').catch(() => ({ data: { data: [] } }))
+                ]);
+                const tourData = await tourRes.json();
+                if (!tourRes.ok) {
+                    throw new Error(tourData.message || 'Tournament not found');
+                }
+                if (!active) return;
+                setTournament(tourData);
+                const list = Array.isArray(playersRes.data?.data)
+                    ? playersRes.data.data
+                    : (Array.isArray(playersRes.data) ? playersRes.data : []);
+                setDirectoryPlayers(list);
+            } catch (err) {
+                if (active) setLoadError(err.message || 'Failed to load tournament details.');
+            } finally {
+                if (active) setLoadingTournament(false);
+            }
+        };
+        if (params.id) fetchAll();
+        return () => { active = false; };
+    }, [params.id]);
+
+    // Pre-fill logged-in player's details
+    useEffect(() => {
+        if (!user) return;
+        setFormData((prev) => ({
+            ...prev,
+            player1Name: prev.player1Name || user.name || '',
+            player1Email: prev.player1Email || user.email || '',
+            player1Phone: prev.player1Phone || user.phone || '',
+            city: prev.city || user.city || '',
+            teamName: prev.teamName || (!isPartnerEvent ? (user.name || '') : '')
+        }));
+    }, [user, isPartnerEvent]);
+
+    const selectablePartners = useMemo(() => {
+        const myEmail = (user?.email || '').toLowerCase();
+        return directoryPlayers.filter((p) => {
+            if (!p?.name) return false;
+            if (myEmail && p.email?.toLowerCase() === myEmail) return false;
+            return true;
         });
+    }, [directoryPlayers, user]);
+
+    const handleSelectRegisteredPartner = (playerId) => {
+        if (!playerId) return;
+        const picked = selectablePartners.find((p) => p._id === playerId);
+        if (!picked) return;
+        setFormData((prev) => ({
+            ...prev,
+            partnerName: picked.name || '',
+            partnerEmail: picked.email || '',
+            partnerPhone: picked.phone || '',
+            teamName: prev.teamName || `${prev.player1Name || user?.name || 'Player 1'} & ${picked.name}`
+        }));
+        setFieldErrors((prev) => ({ ...prev, partnerName: '', partnerEmail: '', teamName: '' }));
     };
 
-    const removeTeamMember = (index) => {
-        setFormData({
-            ...formData,
-            teamMembers: formData.teamMembers.filter((_, i) => i !== index)
-        });
-    };
-
-    const updateTeamMember = (index, field, value) => {
-        const updatedMembers = [...formData.teamMembers];
-        updatedMembers[index][field] = value;
-        setFormData({ ...formData, teamMembers: updatedMembers });
+    const handleChange = (field, value) => {
+        setFormData((prev) => ({ ...prev, [field]: value }));
+        if (fieldErrors[field]) {
+            setFieldErrors((prev) => ({ ...prev, [field]: '' }));
+        }
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isLoading) return;
+
+        const errs = {};
+        if (!formData.player1Name.trim()) {
+            errs.player1Name = 'Your name is required.';
+        }
+        if (isPartnerEvent) {
+            if (!formData.teamName.trim()) {
+                errs.teamName = 'Team name is required for Doubles / Mixed / Jumbled events.';
+            }
+            if (!formData.partnerName.trim()) {
+                errs.partnerName = 'Partner name is required.';
+            }
+            if (formData.partnerEmail.trim()) {
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.partnerEmail.trim())) {
+                    errs.partnerEmail = 'Please enter a valid partner email address.';
+                } else if (
+                    (formData.player1Email || user?.email || '').trim().toLowerCase() ===
+                    formData.partnerEmail.trim().toLowerCase()
+                ) {
+                    errs.partnerEmail = 'Partner email must be different from your own email.';
+                }
+            }
+        }
+        setFieldErrors(errs);
+        if (Object.keys(errs).length > 0) return;
+
+        const teamMembers = [
+            {
+                name: formData.player1Name.trim(),
+                email: (formData.player1Email || user?.email || '').trim().toLowerCase(),
+                phone: formData.player1Phone.trim()
+            }
+        ];
+
+        if (isPartnerEvent) {
+            teamMembers.push({
+                name: formData.partnerName.trim(),
+                email: formData.partnerEmail.trim().toLowerCase(),
+                phone: formData.partnerPhone.trim()
+            });
+        }
+
+        const payload = {
+            teamName: isPartnerEvent ? formData.teamName.trim() : (formData.teamName.trim() || formData.player1Name.trim()),
+            city: formData.city.trim(),
+            teamMembers
+        };
+
         try {
-            await registerTeam(params.id, formData);
+            await registerTeam(params.id, payload);
             await popup.success('Registration submitted successfully! Awaiting admin approval.', 'Registration Submitted');
-            router.push('/dashboard/tournaments');
+            router.push(user?.role === 'player' ? '/dashboard/player' : `/dashboard/tournaments/${params.id}`);
         } catch (error) {
             console.error('Registration error:', error);
             popup.error(error.response?.data?.message || 'Registration failed');
         }
     };
 
-    const isTournamentClosed = activeTournament && activeTournament.status !== 'Draft';
+    if (loadingTournament) {
+        return <Loader text="Loading Tournament Registration..." />;
+    }
 
-    if (isTournamentClosed) {
+    if (loadError || !tournament) {
         return (
             <div className="max-w-xl mx-auto py-10">
                 <Card className="p-8 text-center space-y-4">
-                    <h2 className="text-2xl font-bold text-white">Registration Closed</h2>
+                    <h2 className="text-xl font-bold text-white">Tournament Unavailable</h2>
+                    <p className="text-sm text-text-muted">{loadError || 'Tournament not found.'}</p>
+                    <Button variant="secondary" onClick={() => router.back()}>Go Back</Button>
+                </Card>
+            </div>
+        );
+    }
+
+    const isTournamentClosed = tournament.status !== 'Draft';
+    const isFull = Boolean(
+        tournament.maxParticipants && (tournament.registeredCount || 0) >= tournament.maxParticipants
+    );
+
+    if (isTournamentClosed || isFull) {
+        return (
+            <div className="max-w-xl mx-auto py-10">
+                <Card className="p-8 text-center space-y-4">
+                    <h2 className="text-2xl font-bold text-white">
+                        {isFull && !isTournamentClosed ? 'Tournament Full' : 'Registration Closed'}
+                    </h2>
                     <p className="text-sm text-text-muted leading-relaxed">
-                        {activeTournament.status === 'Active'
-                            ? `${activeTournament.title} is already Active. Players cannot self-register — only the hosting academy admin can add teams now.`
-                            : `${activeTournament.title} has already ended.`}
+                        {isFull && !isTournamentClosed
+                            ? `All ${tournament.maxParticipants} slots for ${tournament.title} are filled.`
+                            : tournament.status === 'Active'
+                            ? `${tournament.title} is already Active. Players cannot self-register — only the hosting academy admin can add teams now.`
+                            : `${tournament.title} has already ended.`}
                     </p>
                     <div className="pt-2 flex justify-center gap-3">
                         <Button variant="secondary" onClick={() => router.back()}>
@@ -84,115 +222,209 @@ export default function TournamentRegisterPage() {
 
     return (
         <div className="max-w-3xl mx-auto space-y-6">
-            <div>
-                <h2 className="text-2xl font-bold text-white mb-2">Register Your Team</h2>
-                <p className="text-text-muted">
-                    Register for {activeTournament?.title || 'this tournament'}
-                </p>
-            </div>
+            {/* Tournament Header */}
+            <Card className="p-5 sm:p-6 border-white/10">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/15 text-primary border border-primary/25">
+                        {tournament.game}{tournament.event ? ` • ${tournament.event}` : ''}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-500/15 text-green-400 border border-green-500/25">
+                        {isPartnerEvent ? 'Partner Event (2 Players)' : 'Singles Event'}
+                    </span>
+                </div>
+                <h2 className="text-2xl font-bold text-white">{tournament.title}</h2>
+                <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-text-muted mt-3">
+                    {tournament.academy?.name && (
+                        <span className="inline-flex items-center gap-1.5">
+                            <Building2 size={14} className="text-primary" />
+                            {tournament.academy.name}
+                        </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5">
+                        <Calendar size={14} className="text-primary" />
+                        {tournament.startDate ? new Date(tournament.startDate).toLocaleDateString() : 'Date TBA'}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                        <Users size={14} className="text-primary" />
+                        {tournament.registeredCount || 0} / {tournament.maxParticipants || 16} Registered
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-primary font-semibold">
+                        <Award size={14} />
+                        {tournament.entryFee > 0 ? `₹${tournament.entryFee} Entry Fee` : 'Free Entry'}
+                    </span>
+                </div>
+            </Card>
 
             {isError && (
                 <Card className="p-4 bg-red-500/10 border-red-500/20">
-                    <p className="text-red-500">{message}</p>
+                    <p className="text-red-400 text-sm">{message}</p>
                 </Card>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-                <Card className="p-6">
-                    <h3 className="text-lg font-semibold text-white mb-4">Team Details</h3>
-                    
-                    <div className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+                {/* Player 1 (Logged-in Player) */}
+                <Card className="p-6 space-y-4">
+                    <div className="flex items-center gap-2">
+                        <UserCheck size={18} className="text-primary" />
+                        <h3 className="text-lg font-semibold text-white">
+                            {isPartnerEvent ? 'Player 1 (You)' : 'Player Details (You)'}
+                        </h3>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
-                            <label className="block text-sm font-medium text-text-muted mb-1.5">
-                                Team Name *
-                            </label>
+                            <label className="block text-sm font-medium text-text-muted mb-1">Full Name *</label>
+                            <input
+                                type="text"
+                                value={formData.player1Name}
+                                onChange={(e) => handleChange('player1Name', e.target.value)}
+                                className={`w-full bg-surface-highlight border rounded-lg px-4 py-2.5 text-white focus:outline-none ${
+                                    fieldErrors.player1Name ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                }`}
+                                placeholder="Your full name"
+                            />
+                            {fieldErrors.player1Name && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.player1Name}</p>
+                            )}
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">Email</label>
+                            <input
+                                type="email"
+                                value={formData.player1Email}
+                                disabled
+                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-text-muted opacity-75 cursor-not-allowed"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">Phone</label>
+                            <input
+                                type="tel"
+                                value={formData.player1Phone}
+                                onChange={(e) => handleChange('player1Phone', e.target.value)}
+                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-primary"
+                                placeholder="+91 9876543210"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">City</label>
+                            <input
+                                type="text"
+                                value={formData.city}
+                                onChange={(e) => handleChange('city', e.target.value)}
+                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-primary"
+                                placeholder="Your city"
+                            />
+                        </div>
+                    </div>
+                </Card>
+
+                {/* Partner & Team Details (Doubles / Mixed Doubles / Jumbled) */}
+                {isPartnerEvent && (
+                    <Card className="p-6 space-y-4">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                            <div className="flex items-center gap-2">
+                                <Users size={18} className="text-primary" />
+                                <h3 className="text-lg font-semibold text-white">Team &amp; Partner Details</h3>
+                            </div>
+                            <span className="text-xs text-text-muted">
+                                Both players receive match wins &amp; partner history
+                            </span>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">Team Name *</label>
                             <input
                                 type="text"
                                 value={formData.teamName}
-                                onChange={(e) => setFormData({ ...formData, teamName: e.target.value })}
-                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white"
-                                required
-                                placeholder="Enter your team name"
+                                onChange={(e) => handleChange('teamName', e.target.value)}
+                                className={`w-full bg-surface-highlight border rounded-lg px-4 py-2.5 text-white focus:outline-none ${
+                                    fieldErrors.teamName ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                }`}
+                                placeholder="e.g. Smash Duo or Player 1 & Partner"
                             />
+                            {fieldErrors.teamName && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.teamName}</p>
+                            )}
                         </div>
 
-                        <div>
-                            <label className="block text-sm font-medium text-text-muted mb-1.5">
-                                Registration Fee
-                            </label>
-                            <input
-                                type="number"
-                                value={formData.paymentAmount}
-                                onChange={(e) => setFormData({ ...formData, paymentAmount: parseInt(e.target.value) })}
-                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white"
-                                required
-                            />
-                            <p className="text-xs text-text-muted mt-1">
-                                Amount in your local currency
-                            </p>
-                        </div>
-                    </div>
-                </Card>
-
-                <Card className="p-6">
-                    <div className="flex justify-between items-center mb-4">
-                        <h3 className="text-lg font-semibold text-white">Team Members</h3>
-                        <Button type="button" variant="secondary" size="sm" onClick={addTeamMember}>
-                            + Add Member
-                        </Button>
-                    </div>
-
-                    <div className="space-y-4">
-                        {formData.teamMembers.map((member, index) => (
-                            <div key={index} className="p-4 bg-surface-highlight rounded-lg space-y-3">
-                                <div className="flex justify-between items-center">
-                                    <h4 className="text-sm font-medium text-white">Member {index + 1}</h4>
-                                    {index > 1 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => removeTeamMember(index)}
-                                            className="text-red-500 text-sm hover:text-red-400"
-                                        >
-                                            Remove
-                                        </button>
-                                    )}
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                    <input
-                                        type="text"
-                                        value={member.name}
-                                        onChange={(e) => updateTeamMember(index, 'name', e.target.value)}
-                                        placeholder="Name *"
-                                        className="bg-surface border border-white/10 rounded px-3 py-2 text-white text-sm"
-                                        required
-                                    />
-                                    <input
-                                        type="email"
-                                        value={member.email}
-                                        onChange={(e) => updateTeamMember(index, 'email', e.target.value)}
-                                        placeholder="Email"
-                                        className="bg-surface border border-white/10 rounded px-3 py-2 text-white text-sm"
-                                    />
-                                    <input
-                                        type="tel"
-                                        value={member.phone}
-                                        onChange={(e) => updateTeamMember(index, 'phone', e.target.value)}
-                                        placeholder="Phone"
-                                        className="bg-surface border border-white/10 rounded px-3 py-2 text-white text-sm"
-                                    />
-                                </div>
+                        {selectablePartners.length > 0 && (
+                            <div>
+                                <label className="block text-sm font-medium text-text-muted mb-1">
+                                    Select Registered Partner (Optional quick-fill)
+                                </label>
+                                <select
+                                    defaultValue=""
+                                    onChange={(e) => handleSelectRegisteredPartner(e.target.value)}
+                                    className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-primary"
+                                >
+                                    <option value="">-- Choose a registered player or type below --</option>
+                                    {selectablePartners.map((p) => (
+                                        <option key={p._id} value={p._id}>
+                                            {p.name}{p.email ? ` (${p.email})` : ''}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
-                        ))}
-                    </div>
-                </Card>
+                        )}
 
-                <Card className="p-6 bg-primary/5 border-primary/20">
-                    <h3 className="text-lg font-semibold text-white mb-2">Next Steps</h3>
-                    <ul className="text-text-muted text-sm space-y-1">
-                        <li>1. Submit your registration</li>
-                        <li>2. Wait for admin approval</li>
-                        <li>3. Complete payment (manual or online)</li>
-                        <li>4. You&apos;re all set!</li>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-text-muted mb-1">Partner Name *</label>
+                                <input
+                                    type="text"
+                                    value={formData.partnerName}
+                                    onChange={(e) => handleChange('partnerName', e.target.value)}
+                                    placeholder="Partner full name"
+                                    className={`w-full bg-surface-highlight border rounded-lg px-3.5 py-2.5 text-white text-sm focus:outline-none ${
+                                        fieldErrors.partnerName ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                    }`}
+                                />
+                                {fieldErrors.partnerName && (
+                                    <p className="mt-1 text-xs text-red-400">{fieldErrors.partnerName}</p>
+                                )}
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-text-muted mb-1">Partner Email (Login Email)</label>
+                                <input
+                                    type="email"
+                                    value={formData.partnerEmail}
+                                    onChange={(e) => handleChange('partnerEmail', e.target.value)}
+                                    placeholder="partner@email.com"
+                                    className={`w-full bg-surface-highlight border rounded-lg px-3.5 py-2.5 text-white text-sm focus:outline-none ${
+                                        fieldErrors.partnerEmail ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                    }`}
+                                />
+                                {fieldErrors.partnerEmail && (
+                                    <p className="mt-1 text-xs text-red-400">{fieldErrors.partnerEmail}</p>
+                                )}
+                                <p className="mt-1 text-[11px] text-text-muted">
+                                    Used as your partner&apos;s login email — when they sign up with it, all played matches, wins &amp; tournaments auto-sync to their account.
+                                </p>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-text-muted mb-1">Partner Phone</label>
+                                <input
+                                    type="tel"
+                                    value={formData.partnerPhone}
+                                    onChange={(e) => handleChange('partnerPhone', e.target.value)}
+                                    placeholder="Optional"
+                                    className="w-full bg-surface-highlight border border-white/10 rounded-lg px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-primary"
+                                />
+                            </div>
+                        </div>
+                    </Card>
+                )}
+
+                <Card className="p-5 bg-primary/5 border-primary/20">
+                    <h3 className="text-sm font-semibold text-white mb-2">Next Steps</h3>
+                    <ul className="text-text-muted text-xs sm:text-sm space-y-1">
+                        <li>1. Submit your registration from your dashboard</li>
+                        <li>2. Wait for academy admin approval</li>
+                        <li>3. Track your live matches, brackets, and win history automatically in your Player Profile</li>
                     </ul>
                 </Card>
 
@@ -200,8 +432,10 @@ export default function TournamentRegisterPage() {
                     <Button type="button" variant="secondary" onClick={() => router.back()}>
                         Cancel
                     </Button>
-                    <Button type="submit" disabled={isLoading} className="flex-1">
-                        {isLoading ? 'Submitting...' : 'Submit Registration'}
+                    <Button type="submit" disabled={isLoading} className="flex-1 justify-center">
+                        {isLoading
+                            ? 'Submitting...'
+                            : `Submit Registration ${tournament.entryFee > 0 ? `(₹${tournament.entryFee})` : '(Free)'}`}
                     </Button>
                 </div>
             </form>

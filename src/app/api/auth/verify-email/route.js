@@ -5,6 +5,7 @@ import connectDB from '@/lib/db';
 import User from '@/models/User';
 import Academy from '@/models/Academy';
 import PlayerProfile from '@/models/PlayerProfile';
+import Registration from '@/models/Registration';
 import { generateToken } from '@/lib/auth';
 import { getPlayerSlug } from '@/lib/routes';
 import { checkRateLimit } from '@/lib/rateLimit';
@@ -85,16 +86,20 @@ export async function POST(req) {
             sports: []
         });
 
-        // Create/link PlayerProfile
+        // Create/link PlayerProfile (also claims any pre-existing partner profile created during tournament registration)
+        let linkedRegistrations = 0;
         try {
-            const existingProfile = await PlayerProfile.findOne({ email: decoded.email });
+            const emailRegex = new RegExp(`^${decoded.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+            const existingProfile = await PlayerProfile.findOne({ email: emailRegex });
             if (existingProfile) {
-                if (!existingProfile.user) existingProfile.user = user._id;
-                if (linkedAcademy && !existingProfile.academy) {
+                existingProfile.user = user._id;
+                existingProfile.name = user.name;
+                existingProfile.email = user.email;
+                if (linkedAcademy) {
                     existingProfile.academy = linkedAcademy._id;
                     existingProfile.tenantId = linkedAcademy.tenantId || null;
                 }
-                if (finalAcademyName && !existingProfile.academyName) {
+                if (finalAcademyName) {
                     existingProfile.academyName = finalAcademyName;
                 }
                 await existingProfile.save();
@@ -109,6 +114,11 @@ export async function POST(req) {
                     sports: ['Badminton']
                 });
             }
+
+            // Count any prior tournament registrations where this player was listed as a partner by email
+            linkedRegistrations = await Registration.countDocuments({
+                'teamMembers.email': emailRegex
+            });
         } catch (profileErr) {
             console.warn('PlayerProfile creation skipped during OTP verification:', profileErr.message);
         }
@@ -123,7 +133,10 @@ export async function POST(req) {
             sports: user.sports,
             token: generateToken(user),
             redirectUrl: decoded.redirectUrl || '',
-            message: 'Email verified! Your player account has been created.'
+            linkedRegistrations,
+            message: linkedRegistrations > 0
+                ? `Email verified! Your account has been synced with ${linkedRegistrations} existing tournament registration(s) and match history.`
+                : 'Email verified! Your player account has been created.'
         }, { status: 201 });
     } catch (error) {
         console.error('OTP verification error:', error);

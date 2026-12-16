@@ -28,6 +28,7 @@ function ContactFormContent() {
     const [submitting, setSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
     const [error, setError] = useState('');
+    const [fieldErrors, setFieldErrors] = useState({});
 
     useEffect(() => {
         const paramPlan = searchParams.get('plan');
@@ -39,11 +40,29 @@ function ContactFormContent() {
     const handleChange = (e) => {
         const { name, value } = e.target;
         setForm(prev => ({ ...prev, [name]: value }));
+        if (fieldErrors[name]) {
+            setFieldErrors(prev => ({ ...prev, [name]: '' }));
+        }
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
+
+        const errs = {};
+        if (!form.name.trim()) errs.name = 'Full name is required.';
+        if (!form.phone.trim()) errs.phone = 'Phone number is required.';
+        if (!form.email.trim()) {
+            errs.email = 'Email address is required.';
+        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+            errs.email = 'Please enter a valid email address.';
+        }
+        if (!form.academyName.trim()) errs.academyName = 'Academy / club name is required.';
+        if (!form.city.trim()) errs.city = 'City is required.';
+        if (!form.plan) errs.plan = 'Please select a plan.';
+        setFieldErrors(errs);
+        if (Object.keys(errs).length > 0) return;
+
         setSubmitting(true);
 
         try {
@@ -99,7 +118,7 @@ function ContactFormContent() {
                 </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label className="flex items-center gap-1.5 text-sm font-medium text-text-muted mb-1">
@@ -111,9 +130,16 @@ function ContactFormContent() {
                             value={form.name}
                             onChange={handleChange}
                             placeholder="Your full name"
-                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2.5 text-white focus:outline-none focus:border-primary/60"
+                            className={`w-full bg-background border rounded-lg px-3.5 py-2.5 text-white focus:outline-none ${
+                                fieldErrors.name
+                                    ? 'border-red-500 focus:border-red-500'
+                                    : 'border-white/10 focus:border-primary/60'
+                            }`}
                             required
                         />
+                        {fieldErrors.name && (
+                            <p className="mt-1 text-xs text-red-400">{fieldErrors.name}</p>
+                        )}
                     </div>
                     <div>
                         <label className="flex items-center gap-1.5 text-sm font-medium text-text-muted mb-1">
@@ -125,9 +151,16 @@ function ContactFormContent() {
                             value={form.phone}
                             onChange={handleChange}
                             placeholder="+91 98765 43210"
-                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2.5 text-white focus:outline-none focus:border-primary/60"
+                            className={`w-full bg-background border rounded-lg px-3.5 py-2.5 text-white focus:outline-none ${
+                                fieldErrors.phone
+                                    ? 'border-red-500 focus:border-red-500'
+                                    : 'border-white/10 focus:border-primary/60'
+                            }`}
                             required
                         />
+                        {fieldErrors.phone && (
+                            <p className="mt-1 text-xs text-red-400">{fieldErrors.phone}</p>
+                        )}
                     </div>
                 </div>
 
@@ -142,9 +175,16 @@ function ContactFormContent() {
                             value={form.email}
                             onChange={handleChange}
                             placeholder="owner@academy.com"
-                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2.5 text-white focus:outline-none focus:border-primary/60"
+                            className={`w-full bg-background border rounded-lg px-3.5 py-2.5 text-white focus:outline-none ${
+                                fieldErrors.email
+                                    ? 'border-red-500 focus:border-red-500'
+                                    : 'border-white/10 focus:border-primary/60'
+                            }`}
                             required
                         />
+                        {fieldErrors.email && (
+                            <p className="mt-1 text-xs text-red-400">{fieldErrors.email}</p>
+                        )}
                     </div>
                     <div>
                         <label className="flex items-center gap-1.5 text-sm font-medium text-text-muted mb-1">
@@ -156,9 +196,16 @@ function ContactFormContent() {
                             value={form.academyName}
                             onChange={handleChange}
                             placeholder="e.g. Ace Badminton Academy"
-                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2.5 text-white focus:outline-none focus:border-primary/60"
+                            className={`w-full bg-background border rounded-lg px-3.5 py-2.5 text-white focus:outline-none ${
+                                fieldErrors.academyName
+                                    ? 'border-red-500 focus:border-red-500'
+                                    : 'border-white/10 focus:border-primary/60'
+                            }`}
                             required
                         />
+                        {fieldErrors.academyName && (
+                            <p className="mt-1 text-xs text-red-400">{fieldErrors.academyName}</p>
+                        )}
                     </div>
                 </div>
 
@@ -173,9 +220,16 @@ function ContactFormContent() {
                             value={form.city}
                             onChange={handleChange}
                             placeholder="Bangalore"
-                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2.5 text-white focus:outline-none focus:border-primary/60"
+                            className={`w-full bg-background border rounded-lg px-3.5 py-2.5 text-white focus:outline-none ${
+                                fieldErrors.city
+                                    ? 'border-red-500 focus:border-red-500'
+                                    : 'border-white/10 focus:border-primary/60'
+                            }`}
                             required
                         />
+                        {fieldErrors.city && (
+                            <p className="mt-1 text-xs text-red-400">{fieldErrors.city}</p>
+                        )}
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-text-muted mb-1">
@@ -223,15 +277,7 @@ function ContactFormContent() {
                 <Button
                     type="submit"
                     size="lg"
-                    disabled={
-                        submitting ||
-                        !form.name.trim() ||
-                        !form.phone.trim() ||
-                        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) ||
-                        !form.academyName.trim() ||
-                        !form.city.trim() ||
-                        !form.plan
-                    }
+                    disabled={submitting}
                     className="w-full justify-center mt-2"
                 >
                     {submitting ? 'Submitting Request...' : 'Request Demo with Owner'}

@@ -1,6 +1,21 @@
 import React from 'react';
 
-const Input = ({ label, className = '', rightElement, ...props }) => {
+const Input = ({
+  label,
+  className = '',
+  rightElement,
+  error = '',
+  success = false,
+  successMessage = '',
+  helperText = '',
+  ...props
+}) => {
+  const stateBorderClass = error
+    ? 'border-red-500/70 border-b-2 border-b-red-500 focus:ring-red-500/30 focus:border-red-500'
+    : success
+    ? 'border-white/10 border-b-2 border-b-green-500 focus:ring-green-500/30 focus:border-b-green-400'
+    : 'border-white/10 focus:ring-primary/50 focus:border-primary/50';
+
   return (
     <div className="w-full">
       {label && (
@@ -11,11 +26,13 @@ const Input = ({ label, className = '', rightElement, ...props }) => {
       <div className="relative">
         <input
           className={`
-            w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white placeholder-text-muted/50
-            focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all
+            w-full bg-surface-highlight border rounded-lg px-4 py-2.5 text-white placeholder-text-muted/50
+            focus:outline-none focus:ring-2 transition-all
+            ${stateBorderClass}
             ${rightElement ? 'pr-11' : ''}
             ${className}
           `}
+          aria-invalid={Boolean(error)}
           {...props}
         />
         {rightElement && (
@@ -24,6 +41,13 @@ const Input = ({ label, className = '', rightElement, ...props }) => {
           </div>
         )}
       </div>
+      {error ? (
+        <p className="mt-1.5 text-xs text-red-400">{error}</p>
+      ) : success && successMessage ? (
+        <p className="mt-1.5 text-xs text-green-400 font-medium">{successMessage}</p>
+      ) : helperText ? (
+        <p className="mt-1.5 text-xs text-text-muted">{helperText}</p>
+      ) : null}
     </div>
   );
 };
