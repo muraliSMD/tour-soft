@@ -117,7 +117,7 @@ export default function MemberProfilePage() {
     return (
         <div className="space-y-6">
             <div className="flex items-center justify-between">
-                <Button variant="ghost" onClick={() => router.back()}>← Back</Button>
+                <Button variant="ghost" onClick={() => router.push('/dashboard/indoor-players')}>← Back</Button>
                 <div className="flex gap-2">
                     <Button variant="danger" size="sm" onClick={handleDeleteClick}>Delete Member</Button>
                 </div>

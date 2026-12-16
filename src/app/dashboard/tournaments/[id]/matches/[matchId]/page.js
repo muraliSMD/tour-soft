@@ -82,7 +82,12 @@ export default function MatchDetailsPage() {
         <div className="space-y-6">
             <div className="flex items-center justify-between">
                 <div>
-                    <Button variant="ghost" size="sm" onClick={() => router.back()} className="mb-2">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => router.push(`/dashboard/tournaments/${params.id}/matches`)}
+                        className="mb-2"
+                    >
                         ← Back to Matches
                     </Button>
                     <h1 className="text-2xl font-bold text-white">Match #{matchNumber} Details</h1>

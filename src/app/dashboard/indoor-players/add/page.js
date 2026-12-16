@@ -132,7 +132,7 @@ export default function AddMemberPage() {
     return (
         <div className="max-w-2xl mx-auto space-y-6">
             <div className="flex items-center justify-between">
-                <Button variant="ghost" onClick={() => router.back()}>← Back</Button>
+                <Button variant="ghost" onClick={() => router.push('/dashboard/indoor-players')}>← Back</Button>
                 <h2 className="text-2xl font-bold text-white">Add New Member</h2>
             </div>
 

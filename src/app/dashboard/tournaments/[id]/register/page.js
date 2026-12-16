@@ -182,7 +182,12 @@ export default function TournamentRegisterPage() {
                 <Card className="p-8 text-center space-y-4">
                     <h2 className="text-xl font-bold text-white">Tournament Unavailable</h2>
                     <p className="text-sm text-text-muted">{loadError || 'Tournament not found.'}</p>
-                    <Button variant="secondary" onClick={() => router.back()}>Go Back</Button>
+                    <Button
+                        variant="secondary"
+                        onClick={() => router.push(user?.role === 'player' ? '/dashboard/player/tournaments' : '/dashboard/tournaments')}
+                    >
+                        Go Back
+                    </Button>
                 </Card>
             </div>
         );
@@ -208,7 +213,10 @@ export default function TournamentRegisterPage() {
                             : `${tournament.title} has already ended.`}
                     </p>
                     <div className="pt-2 flex justify-center gap-3">
-                        <Button variant="secondary" onClick={() => router.back()}>
+                        <Button
+                            variant="secondary"
+                            onClick={() => router.push(user?.role === 'player' ? '/dashboard/player/tournaments' : `/dashboard/tournaments/${params.id}`)}
+                        >
                             Go Back
                         </Button>
                         <Button onClick={() => router.push(`/dashboard/player/${params.id}`)}>
@@ -429,7 +437,11 @@ export default function TournamentRegisterPage() {
                 </Card>
 
                 <div className="flex gap-3">
-                    <Button type="button" variant="secondary" onClick={() => router.back()}>
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => router.push(user?.role === 'player' ? '/dashboard/player/tournaments' : `/dashboard/tournaments/${params.id}`)}
+                    >
                         Cancel
                     </Button>
                     <Button type="submit" disabled={isLoading} className="flex-1 justify-center">
