@@ -20,10 +20,11 @@ import {
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useMemberStore from '@/store/useMemberStore';
+import useBatchStore from '@/store/useBatchStore';
 import useAuthStore from '@/store/useAuthStore';
 import useAttendanceStore from '@/store/useAttendanceStore';
 import api from '@/lib/axios';
-import { BATCH_OPTIONS, getBatchLabel, matchesBatch } from '@/lib/batches';
+import { mergeBatchOptions, getBatchLabel, matchesBatch } from '@/lib/batches';
 
 function getLocalCurrentMonthStr() {
     const now = new Date();
@@ -50,6 +51,7 @@ function shiftMonth(monthStr, delta) {
 export default function AttendanceReportsPage() {
     const { user } = useAuthStore();
     const { members, fetchMembers } = useMemberStore();
+    const { customBatches, fetchBatches } = useBatchStore();
     const { fetchMonthlyAttendance } = useAttendanceStore();
     const [month, setMonth] = useState(getLocalCurrentMonthStr); // YYYY-MM
     const [batch, setBatch] = useState('morning');
@@ -80,6 +82,12 @@ export default function AttendanceReportsPage() {
         };
         init();
     }, [user, fetchMembers]);
+
+    useEffect(() => {
+        fetchBatches();
+    }, [fetchBatches]);
+
+    const batchOptions = useMemo(() => mergeBatchOptions(customBatches, members), [customBatches, members]);
 
     // Calculate academy/admin stats for Owner view
     const stats = useMemo(() => {
@@ -414,13 +422,14 @@ export default function AttendanceReportsPage() {
                         />
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-background border border-white/10">
-                        {BATCH_OPTIONS.map((b) => (
+                    <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-background border border-white/10">
+                        {batchOptions.map((b) => (
                             <button
                                 key={b.value}
                                 type="button"
                                 onClick={() => setBatch(b.value)}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap ${
+                                title={b.label}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                                     batch === b.value
                                         ? 'bg-primary text-[#171717] font-semibold'
                                         : 'text-text-muted hover:text-white'

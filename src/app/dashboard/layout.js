@@ -1,40 +1,45 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Sidebar from "@/components/dashboard/Sidebar";
 import Topbar from "@/components/dashboard/Topbar";
 import Breadcrumbs from "@/components/ui/Breadcrumbs";
 import useAuthStore from '@/store/useAuthStore';
 
+const emptySubscribe = () => () => {};
+
 export default function DashboardLayout({ children }) {
-    const [isSidebarOpen, setIsSidebarOpen] = useState(false); // Default closed for mobile
+    const isMounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+    const [sidebarOverride, setSidebarOverride] = useState(null);
     const { user } = useAuthStore();
     const router = useRouter();
     const pathname = usePathname();
+    const [lastMobilePath, setLastMobilePath] = useState(pathname);
 
-    const [isMounted, setIsMounted] = useState(false);
+    const isDesktop = isMounted && typeof window !== 'undefined' && window.innerWidth >= 768;
+    const isSidebarOpen = sidebarOverride !== null
+        ? (isDesktop ? sidebarOverride : (lastMobilePath === pathname ? sidebarOverride : false))
+        : isDesktop;
 
-    useEffect(() => {
-        setIsMounted(true);
-        // On Desktop, default to open if screen is large enough
-        if (window.innerWidth >= 768) {
-            setIsSidebarOpen(true);
-        }
-    }, []);
+    const toggleSidebar = () => {
+        setLastMobilePath(pathname);
+        setSidebarOverride(!isSidebarOpen);
+    };
+
+    const closeSidebar = () => {
+        setLastMobilePath(pathname);
+        setSidebarOverride(false);
+    };
 
     useEffect(() => {
         if (isMounted && !user) {
-            router.replace('/login');
+            const target = pathname && pathname !== '/dashboard'
+                ? `/login?redirect=${encodeURIComponent(pathname)}`
+                : '/login';
+            router.replace(target);
         }
-    }, [user, router, isMounted]);
-
-    // Close sidebar on mobile when route changes
-    useEffect(() => {
-        if (window.innerWidth < 768) {
-            setIsSidebarOpen(false);
-        }
-    }, [pathname]);
+    }, [user, router, isMounted, pathname]);
 
     if (!isMounted) return null;
 
@@ -49,7 +54,7 @@ export default function DashboardLayout({ children }) {
             {isSidebarOpen && (
                 <div 
                     className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm" 
-                    onClick={() => setIsSidebarOpen(false)}
+                    onClick={closeSidebar}
                 />
             )}
 
@@ -59,7 +64,7 @@ export default function DashboardLayout({ children }) {
                 {/* Topbar */}
                 <Topbar 
                     isSidebarOpen={isSidebarOpen} 
-                    toggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} 
+                    toggleSidebar={toggleSidebar} 
                 />
 
                 {/* Page Content */}

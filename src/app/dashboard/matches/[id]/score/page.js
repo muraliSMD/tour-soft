@@ -6,12 +6,14 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
+import MatchTimer from '@/components/match/MatchTimer';
+import { popup } from '@/store/usePopupStore';
 
 export default function MatchScoringPage() {
     const params = useParams();
     const router = useRouter();
     const { user } = useAuthStore();
-    const { activeMatch, getMatch, updateScore, undoScore, isLoading } = useMatchStore();
+    const { activeMatch, getMatch, updateScore, undoScore, controlTimer, isLoading } = useMatchStore();
 
     useEffect(() => {
         if (params.id) {
@@ -19,19 +21,37 @@ export default function MatchScoringPage() {
         }
     }, [params.id]);
 
+    const [scoringBusy, setScoringBusy] = React.useState(false);
+
     const handleScorePoint = async (team) => {
+        if (scoringBusy) return;
+        setScoringBusy(true);
         try {
             await updateScore(params.id, team);
         } catch (error) {
             console.error('Error updating score:', error);
+        } finally {
+            setScoringBusy(false);
         }
     };
 
     const handleUndo = async () => {
+        if (scoringBusy || !activeMatch?.scoreHistory?.length) return;
+        setScoringBusy(true);
         try {
             await undoScore(params.id);
         } catch (error) {
             console.error('Error undoing score:', error);
+        } finally {
+            setScoringBusy(false);
+        }
+    };
+
+    const handleTimerControl = async (action) => {
+        try {
+            await controlTimer(params.id, action);
+        } catch (error) {
+            popup.error(error.response?.data?.message || 'Failed to update match timer');
         }
     };
 
@@ -46,7 +66,10 @@ export default function MatchScoringPage() {
         <div className="max-w-4xl mx-auto space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-xl sm:text-2xl font-bold text-white">Match #{activeMatch.matchNumber} - Live Scoring</h2>
-                <Button variant="ghost" onClick={() => router.back()} className="self-start sm:self-auto">← Back</Button>
+                <div className="flex flex-wrap items-center gap-3">
+                    <MatchTimer match={activeMatch} canControl={canScore} onControl={handleTimerControl} />
+                    <Button variant="ghost" onClick={() => router.back()} className="self-start sm:self-auto">← Back</Button>
+                </div>
             </div>
 
             {isMatchCompleted && (
@@ -72,6 +95,7 @@ export default function MatchScoringPage() {
                         {canScore && !isMatchCompleted && (
                             <Button 
                                 onClick={() => handleScorePoint('team1')}
+                                disabled={scoringBusy}
                                 className="w-full"
                                 size="lg"
                             >
@@ -92,6 +116,7 @@ export default function MatchScoringPage() {
                                 variant="danger" 
                                 size="sm" 
                                 onClick={handleUndo}
+                                disabled={scoringBusy}
                                 className="sm:mt-4"
                             >
                                 ↶ Undo Last Point
@@ -108,6 +133,7 @@ export default function MatchScoringPage() {
                         {canScore && !isMatchCompleted && (
                             <Button 
                                 onClick={() => handleScorePoint('team2')}
+                                disabled={scoringBusy}
                                 className="w-full"
                                 size="lg"
                             >

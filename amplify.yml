@@ -4,8 +4,7 @@ frontend:
     preBuild:
       commands:
         - npm ci
-        - echo "MONGODB_URI=$MONGODB_URI" >> .env.production
-        - echo "JWT_SECRET=$JWT_SECRET" >> .env.production
+        - env | grep -E '^(MONGODB_URI|JWT_SECRET|SMTP_HOST|SMTP_PORT|SMTP_SECURE|SMTP_USER|SMTP_PASS|SMTP_FROM|NEXT_PUBLIC_APP_URL)=' >> .env.production || true
     build:
       commands:
         - npm run build

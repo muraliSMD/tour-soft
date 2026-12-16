@@ -18,6 +18,11 @@ const playerProfileSchema = mongoose.Schema({
         ref: 'Academy',
         default: null
     },
+    academyName: {
+        type: String,
+        trim: true,
+        default: ''
+    },
     tenantId: {
         type: String,
         index: true,

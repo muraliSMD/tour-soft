@@ -8,6 +8,7 @@ import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
 import api from '@/lib/axios';
 import { useParams } from 'next/navigation';
 import useAuthStore from '@/store/useAuthStore';
+import { popup } from '@/store/usePopupStore';
 
 export default function ParticipantsPage() {
     const params = useParams();
@@ -31,7 +32,7 @@ export default function ParticipantsPage() {
         if (!params.id) return;
         try {
             const response = await api.get(`/tournaments/${params.id}/registrations`);
-            setParticipants(response.data);
+            setParticipants(Array.isArray(response.data) ? response.data : []);
             setIsLoading(false);
         } catch (error) {
             console.error("Failed to fetch participants", error);
@@ -39,20 +40,27 @@ export default function ParticipantsPage() {
         }
     };
 
-    const fetchTournament = async () => {
-        try {
-             const response = await api.get(`/tournaments/${params.id}`);
-             setTournament(response.data);
-        } catch (error) {
-            console.error("Failed to fetch tournament details", error);
-        }
-    }
-
     useEffect(() => {
-        if (params.id) {
-            fetchParticipants();
-            fetchTournament();
-        }
+        if (!params.id) return;
+        let cancelled = false;
+        const load = async () => {
+            try {
+                const [partRes, tourRes] = await Promise.all([
+                    api.get(`/tournaments/${params.id}/registrations`),
+                    api.get(`/tournaments/${params.id}`)
+                ]);
+                if (!cancelled) {
+                    setParticipants(Array.isArray(partRes.data) ? partRes.data : []);
+                    setTournament(tourRes.data?.data || tourRes.data);
+                }
+            } catch (error) {
+                console.error("Failed to fetch tournament participants", error);
+            } finally {
+                if (!cancelled) setIsLoading(false);
+            }
+        };
+        load();
+        return () => { cancelled = true; };
     }, [params.id]);
 
     const handleAddParticipant = async (e) => {
@@ -78,10 +86,10 @@ export default function ParticipantsPage() {
             setIsModalOpen(false);
             setFormData({ teamName: '', player1: '', player2: '', phone: '', city: '' });
             fetchParticipants(); // Refresh list
-            alert("Team added successfully!");
+            popup.success('Team added successfully!', 'Team Added');
         } catch (error) {
             console.error(error);
-            alert("Failed to add team");
+            popup.error(error.response?.data?.message || 'Failed to add team');
         }
     };
 
@@ -101,7 +109,7 @@ export default function ParticipantsPage() {
             setDeleteModal({ isOpen: false, id: null, name: '' });
         } catch (error) {
             console.error("Failed to remove participant", error);
-            alert("Failed to remove participant");
+            popup.error(error.response?.data?.message || 'Failed to remove participant');
         }
     };
 

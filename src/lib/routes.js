@@ -3,6 +3,7 @@ export const RESERVED_SLUGS = new Set([
     'dashboard',
     'login',
     'signup',
+    'verify-email',
     'forgot-password',
     'academies',
     'tournaments',

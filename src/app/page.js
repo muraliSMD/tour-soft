@@ -2,6 +2,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import HeroSlider from "@/components/HeroSlider";
+import HomeTournamentsSection from "@/components/HomeTournamentsSection";
 import FaqSection from "@/components/FaqSection";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
@@ -14,6 +15,9 @@ export default function Home() {
 
       {/* Badminton Hero Slider */}
       <HeroSlider />
+
+      {/* Live Academy Tournaments Open for Player Registration */}
+      <HomeTournamentsSection />
 
       {/* Why Badminton? Player Attraction & Quick Rules Teaser */}
       <section className="py-20 px-4 sm:px-6 lg:px-8 border-b border-white/10">

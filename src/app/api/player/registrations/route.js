@@ -12,13 +12,26 @@ export async function GET(req) {
         const user = await protect(req);
         await connectDB();
 
-        const registrations = await Registration.find({ user: user._id })
-            .populate('tournament', 'title game startDate entryFee')
+        const orConditions = [{ user: user._id }];
+        if (user.email) {
+            orConditions.push({
+                'teamMembers.email': { $regex: new RegExp(`^${user.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+            });
+        }
+        if (user.name?.trim()) {
+            orConditions.push({
+                'teamMembers.name': { $regex: new RegExp(`^${user.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+            });
+        }
+
+        const registrations = await Registration.find({ $or: orConditions })
+            .populate('tournament', 'title game format event status startDate endDate entryFee academy')
             .sort('-createdAt');
 
         return NextResponse.json(registrations);
     } catch (error) {
         console.error('Error fetching player registrations:', error);
-        return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });
+        const status = error.message?.includes('Not authorized') ? 401 : 500;
+        return NextResponse.json({ message: error.message || 'Server error' }, { status });
     }
 }

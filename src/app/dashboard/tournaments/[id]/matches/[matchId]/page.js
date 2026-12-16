@@ -6,12 +6,15 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
+import MatchTimer from '@/components/match/MatchTimer';
+import { popup } from '@/store/usePopupStore';
 
 export default function MatchDetailsPage() {
     const params = useParams();
     const router = useRouter();
     const { user } = useAuthStore();
-    const { activeMatch, getMatch, updateMatchStatus, updateScore, undoScore, isLoading } = useMatchStore();
+    const { activeMatch, getMatch, updateMatchStatus, updateScore, undoScore, controlTimer } = useMatchStore();
+    const [scoringBusy, setScoringBusy] = useState(false);
 
     useEffect(() => {
         if (params.matchId) {
@@ -44,18 +47,34 @@ export default function MatchDetailsPage() {
     };
 
     const handleScoreUpdate = async (team) => {
+        if (scoringBusy) return;
+        setScoringBusy(true);
         try {
             await updateScore(activeMatch._id, team);
         } catch (error) {
             console.error('Failed to update score:', error);
+        } finally {
+            setScoringBusy(false);
         }
     };
 
     const handleUndo = async () => {
+        if (scoringBusy || !activeMatch.scoreHistory?.length) return;
+        setScoringBusy(true);
         try {
             await undoScore(activeMatch._id);
         } catch (error) {
             console.error('Failed to undo score:', error);
+        } finally {
+            setScoringBusy(false);
+        }
+    };
+
+    const handleTimerControl = async (action) => {
+        try {
+            await controlTimer(activeMatch._id, action);
+        } catch (error) {
+            popup.error(error.response?.data?.message || 'Failed to update match timer');
         }
     };
 
@@ -99,6 +118,7 @@ export default function MatchDetailsPage() {
                                 size="sm" 
                                 className="mt-4 bg-green-500 hover:bg-green-600 text-white"
                                 onClick={() => handleScoreUpdate('team1')}
+                                disabled={scoringBusy}
                             >
                                 +1 Point
                             </Button>
@@ -108,6 +128,7 @@ export default function MatchDetailsPage() {
 
                     {/* VS / Info */}
                     <div className="flex flex-col items-center gap-4">
+                        <MatchTimer match={activeMatch} canControl={canManage} onControl={handleTimerControl} />
                         <span className="text-4xl font-light text-text-muted">VS</span>
                         <div className="px-3 py-1 rounded bg-white/5 border border-white/10 text-xs text-text-muted">
                             Target: {targetScore}
@@ -124,7 +145,7 @@ export default function MatchDetailsPage() {
                                 size="sm" 
                                 onClick={handleUndo}
                                 className="mt-2"
-                                disabled={activeMatch.scoreHistory?.length === 0}
+                                disabled={scoringBusy || !activeMatch.scoreHistory?.length}
                             >
                                 Undo Last
                             </Button>
@@ -142,6 +163,7 @@ export default function MatchDetailsPage() {
                                 size="sm" 
                                 className="mt-4 bg-green-500 hover:bg-green-600 text-white"
                                 onClick={() => handleScoreUpdate('team2')}
+                                disabled={scoringBusy}
                             >
                                 +1 Point
                             </Button>

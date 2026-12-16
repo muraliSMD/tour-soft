@@ -1,20 +1,22 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
-import { Save, CheckCircle, AlertCircle, Trophy, Award } from 'lucide-react';
+import { Save, CheckCircle, AlertCircle, Trophy, Award, Users } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Loader from '@/components/ui/Loader';
 import api from '@/lib/axios';
 
-const SPORTS_OPTIONS = ['Badminton', 'Tennis', 'Table Tennis', 'Pickleball', 'Squash'];
+const SPORTS_OPTIONS = ['Badminton'];
 
 export default function MyPlayerProfilePage() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [academies, setAcademies] = useState([]);
     const [recentMatches, setRecentMatches] = useState([]);
+    const [matchTab, setMatchTab] = useState('all'); // 'all' | 'won' | 'lost' | 'pending'
     const [message, setMessage] = useState(null);
+    const [fieldErrors, setFieldErrors] = useState({});
 
     const [form, setForm] = useState({
         name: '',
@@ -26,6 +28,7 @@ export default function MyPlayerProfilePage() {
         playingHand: 'Right',
         preferredCategory: 'Singles',
         academyId: '',
+        customAcademyName: '',
         city: '',
         state: '',
         country: 'India',
@@ -53,11 +56,12 @@ export default function MyPlayerProfilePage() {
                         email: p.email || '',
                         phone: p.phone || '',
                         bio: p.bio || '',
-                        sports: p.sports?.length ? p.sports : ['Badminton'],
+                        sports: ['Badminton'],
                         skillLevel: p.skillLevel || 'Intermediate',
                         playingHand: p.playingHand || 'Right',
                         preferredCategory: p.preferredCategory || 'Singles',
-                        academyId: p.academy?._id || '',
+                        academyId: p.academy?._id ? p.academy._id : (p.academyName ? '__other__' : ''),
+                        customAcademyName: p.academy?._id ? '' : (p.academyName || ''),
                         city: p.city || '',
                         state: p.state || '',
                         country: p.country || 'India',
@@ -77,31 +81,30 @@ export default function MyPlayerProfilePage() {
         load();
     }, []);
 
-    const toggleSport = (sport) => {
-        setForm((prev) => {
-            const exists = prev.sports.includes(sport);
-            if (exists && prev.sports.length === 1) return prev; // Keep at least one sport
-            return {
-                ...prev,
-                sports: exists ? prev.sports.filter(s => s !== sport) : [...prev.sports, sport]
-            };
-        });
-    };
-
     const handleSubmit = async (e) => {
         e.preventDefault();
-        setSaving(true);
         setMessage(null);
+
+        const errs = {};
+        if (!form.name.trim()) errs.name = 'Full name is required.';
+        if (form.academyId === '__other__' && !form.customAcademyName.trim()) {
+            errs.customAcademyName = 'Please enter your academy name.';
+        }
+        setFieldErrors(errs);
+        if (Object.keys(errs).length > 0) return;
+
+        setSaving(true);
         try {
             await api.put('/players/me', {
-                name: form.name,
+                name: form.name.trim(),
                 phone: form.phone,
                 bio: form.bio,
-                sports: form.sports,
+                sports: ['Badminton'],
                 skillLevel: form.skillLevel,
                 playingHand: form.playingHand,
                 preferredCategory: form.preferredCategory,
-                academyId: form.academyId,
+                academyId: form.academyId === '__other__' ? '' : form.academyId,
+                academyName: form.academyId === '__other__' ? form.customAcademyName.trim() : '',
                 city: form.city,
                 state: form.state,
                 country: form.country
@@ -138,15 +141,24 @@ export default function MyPlayerProfilePage() {
 
             {/* Stats Summary */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-                <Card className="p-4 text-center">
+                <Card
+                    onClick={() => setMatchTab('all')}
+                    className={`p-4 text-center cursor-pointer transition-colors ${matchTab === 'all' ? 'border-white/30' : 'hover:border-white/20'}`}
+                >
                     <div className="text-xs text-text-muted uppercase">Played</div>
                     <div className="text-2xl font-bold text-white mt-1">{form.matchesPlayed}</div>
                 </Card>
-                <Card className="p-4 text-center">
+                <Card
+                    onClick={() => setMatchTab('won')}
+                    className={`p-4 text-center cursor-pointer transition-colors ${matchTab === 'won' ? 'border-green-500/50 bg-green-500/5' : 'hover:border-green-500/30'}`}
+                >
                     <div className="text-xs text-text-muted uppercase">Won</div>
                     <div className="text-2xl font-bold text-green-400 mt-1">{form.matchesWon}</div>
                 </Card>
-                <Card className="p-4 text-center">
+                <Card
+                    onClick={() => setMatchTab('lost')}
+                    className={`p-4 text-center cursor-pointer transition-colors ${matchTab === 'lost' ? 'border-red-500/50 bg-red-500/5' : 'hover:border-red-500/30'}`}
+                >
                     <div className="text-xs text-text-muted uppercase">Lost</div>
                     <div className="text-2xl font-bold text-red-400 mt-1">{form.matchesLost}</div>
                 </Card>
@@ -163,54 +175,90 @@ export default function MyPlayerProfilePage() {
                     <h2 className="text-lg font-semibold text-white">Player Details</h2>
                 </div>
 
-                <form onSubmit={handleSubmit} className="space-y-5">
+                <form onSubmit={handleSubmit} className="space-y-5" noValidate>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label className="block text-sm font-medium text-text-muted mb-1">Full Name</label>
                             <input
                                 type="text"
                                 value={form.name}
-                                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                                className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50"
+                                onChange={(e) => {
+                                    setForm({ ...form, name: e.target.value });
+                                    if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: '' }));
+                                }}
+                                className={`w-full bg-background border rounded-lg px-3.5 py-2 text-white focus:outline-none ${
+                                    fieldErrors.name
+                                        ? 'border-red-500 focus:border-red-500'
+                                        : 'border-white/10 focus:border-primary/50'
+                                }`}
                                 required
                             />
+                            {fieldErrors.name && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.name}</p>
+                            )}
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-text-muted mb-1">Home Academy</label>
                             <select
                                 value={form.academyId}
-                                onChange={(e) => setForm({ ...form, academyId: e.target.value })}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setForm({
+                                        ...form,
+                                        academyId: val,
+                                        customAcademyName: val === '__other__' ? form.customAcademyName : ''
+                                    });
+                                    if (fieldErrors.customAcademyName) {
+                                        setFieldErrors((prev) => ({ ...prev, customAcademyName: '' }));
+                                    }
+                                }}
                                 className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50"
                             >
                                 <option value="">Independent (No Academy)</option>
                                 {academies.map((a) => (
                                     <option key={a._id} value={a._id}>{a.name}</option>
                                 ))}
+                                <option value="__other__">Other Academy (Enter name)</option>
                             </select>
+
+                            {form.academyId === '__other__' && (
+                                <div className="mt-2.5">
+                                    <input
+                                        type="text"
+                                        value={form.customAcademyName}
+                                        onChange={(e) => {
+                                            setForm({ ...form, customAcademyName: e.target.value });
+                                            if (fieldErrors.customAcademyName) {
+                                                setFieldErrors((prev) => ({ ...prev, customAcademyName: '' }));
+                                            }
+                                        }}
+                                        placeholder="Enter your academy / club name"
+                                        className={`w-full bg-background border rounded-lg px-3.5 py-2 text-white focus:outline-none ${
+                                            fieldErrors.customAcademyName
+                                                ? 'border-red-500 focus:border-red-500'
+                                                : 'border-white/10 focus:border-primary/50'
+                                        }`}
+                                    />
+                                    {fieldErrors.customAcademyName && (
+                                        <p className="mt-1 text-xs text-red-400">{fieldErrors.customAcademyName}</p>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
 
-                    {/* Sports Multi-Select */}
+                    {/* Sport (Badminton Only) */}
                     <div>
-                        <label className="block text-sm font-medium text-text-muted mb-2">Sports Played</label>
+                        <label className="block text-sm font-medium text-text-muted mb-2">Sport</label>
                         <div className="flex flex-wrap gap-2">
-                            {SPORTS_OPTIONS.map((sport) => {
-                                const active = form.sports.includes(sport);
-                                return (
-                                    <button
-                                        key={sport}
-                                        type="button"
-                                        onClick={() => toggleSport(sport)}
-                                        className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                                            active
-                                                ? 'bg-primary/20 border-primary text-white'
-                                                : 'bg-background border-white/10 text-text-muted hover:text-white'
-                                        }`}
-                                    >
-                                        {sport}
-                                    </button>
-                                );
-                            })}
+                            {SPORTS_OPTIONS.map((sport) => (
+                                <span
+                                    key={sport}
+                                    className="px-3 py-1.5 rounded-lg text-xs font-medium border bg-primary/20 border-primary text-white"
+                                >
+                                    {sport}
+                                </span>
+                            ))}
                         </div>
                     </div>
 
@@ -295,7 +343,11 @@ export default function MyPlayerProfilePage() {
                     </div>
 
                     <div className="flex justify-end">
-                        <Button type="submit" disabled={saving} className="w-full sm:w-auto justify-center flex items-center gap-2">
+                        <Button
+                            type="submit"
+                            disabled={saving}
+                            className="w-full sm:w-auto justify-center flex items-center gap-2"
+                        >
                             <Save size={16} />
                             {saving ? 'Saving...' : 'Save Player Profile'}
                         </Button>
@@ -303,37 +355,96 @@ export default function MyPlayerProfilePage() {
                 </form>
             </Card>
 
-            {/* Recent Matches */}
+            {/* Match History with All / Won / Lost / Upcoming Tabs */}
             <Card className="p-5 sm:p-6">
-                <div className="flex items-center gap-2 mb-4">
-                    <Trophy size={18} className="text-primary" />
-                    <h2 className="text-lg font-semibold text-white">Recent Matches</h2>
-                </div>
-                {recentMatches.length === 0 ? (
-                    <p className="text-sm text-text-muted">No match history yet. Join a tournament to start tracking matches!</p>
-                ) : (
-                    <div className="space-y-3">
-                        {recentMatches.map((m) => (
-                            <div key={m._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-background border border-white/5">
-                                <div>
-                                    <div className="text-sm font-medium text-white">
-                                        {m.team1?.name} <span className="text-primary font-bold">{m.team1?.score}</span>
-                                        {' - '}
-                                        <span className="text-primary font-bold">{m.team2?.score}</span> {m.team2?.name}
-                                    </div>
-                                    <div className="text-xs text-text-muted">{m.tournament?.title || 'Tournament'}</div>
-                                </div>
-                                <span className={`self-start sm:self-auto px-2.5 py-0.5 rounded-full text-xs font-medium uppercase ${
-                                    m.result === 'won' ? 'bg-green-500/10 text-green-400' :
-                                    m.result === 'lost' ? 'bg-red-500/10 text-red-400' :
-                                    'bg-yellow-500/10 text-yellow-400'
-                                }`}>
-                                    {m.result}
-                                </span>
-                            </div>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div className="flex items-center gap-2">
+                        <Trophy size={18} className="text-primary" />
+                        <h2 className="text-lg font-semibold text-white">Match History</h2>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                        {[
+                            { id: 'all', label: `All (${recentMatches.length})` },
+                            { id: 'won', label: `Won (${recentMatches.filter(m => m.result === 'won').length})` },
+                            { id: 'lost', label: `Lost (${recentMatches.filter(m => m.result === 'lost').length})` },
+                            { id: 'pending', label: `Upcoming (${recentMatches.filter(m => m.result === 'pending').length})` }
+                        ].map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setMatchTab(tab.id)}
+                                className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                    matchTab === tab.id
+                                        ? tab.id === 'won'
+                                            ? 'bg-green-500/20 border-green-500/50 text-green-400'
+                                            : tab.id === 'lost'
+                                            ? 'bg-red-500/20 border-red-500/50 text-red-400'
+                                            : 'bg-primary/20 border-primary text-white'
+                                        : 'bg-background border-white/10 text-text-muted hover:text-white'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
                         ))}
                     </div>
-                )}
+                </div>
+
+                {(() => {
+                    const filteredMatches = matchTab === 'all'
+                        ? recentMatches
+                        : recentMatches.filter((m) => m.result === matchTab);
+
+                    if (filteredMatches.length === 0) {
+                        return (
+                            <p className="text-sm text-text-muted">
+                                {matchTab === 'won'
+                                    ? 'No won matches recorded yet.'
+                                    : matchTab === 'lost'
+                                    ? 'No lost matches recorded yet.'
+                                    : matchTab === 'pending'
+                                    ? 'No upcoming or live matches right now.'
+                                    : 'No match history yet. Join a tournament to start tracking matches!'}
+                            </p>
+                        );
+                    }
+
+                    return (
+                        <div className="space-y-3">
+                            {filteredMatches.map((m) => (
+                                <div key={m._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-lg bg-background border border-white/5">
+                                    <div className="space-y-1">
+                                        <div className="text-sm font-medium text-white">
+                                            {m.team1?.name} <span className="text-primary font-bold">{m.team1?.score}</span>
+                                            {' - '}
+                                            <span className="text-primary font-bold">{m.team2?.score}</span> {m.team2?.name}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                                            <span>{m.tournament?.title || 'Tournament'}</span>
+                                            {m.eventType && (
+                                                <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[11px] text-white/80">
+                                                    {m.eventType}
+                                                </span>
+                                            )}
+                                            {m.partnerName && (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 border border-primary/25 text-[11px] text-primary font-medium">
+                                                    <Users size={11} />
+                                                    Partnered with: {m.partnerName}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <span className={`self-start sm:self-auto px-2.5 py-0.5 rounded-full text-xs font-medium uppercase ${
+                                        m.result === 'won' ? 'bg-green-500/10 text-green-400' :
+                                        m.result === 'lost' ? 'bg-red-500/10 text-red-400' :
+                                        'bg-yellow-500/10 text-yellow-400'
+                                    }`}>
+                                        {m.result}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    );
+                })()}
             </Card>
         </div>
     );

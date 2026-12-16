@@ -5,6 +5,7 @@ import { Search, Phone, Mail, Building2, Calendar, Trash2, MapPin } from 'lucide
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
 import api from '@/lib/axios';
+import { popup } from '@/store/usePopupStore';
 import useAuthStore from '@/store/useAuthStore';
 
 const STATUS_OPTIONS = [
@@ -46,17 +47,24 @@ export default function DemoRequestsPage() {
             const res = await api.put(`/demo-requests/${id}`, { status: nextStatus });
             setRequests(prev => prev.map(r => r._id === id ? res.data.data : r));
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to update status');
+            popup.error(err.response?.data?.message || 'Failed to update status');
         }
     };
 
     const handleDelete = async (id) => {
-        if (!confirm('Delete this demo request?')) return;
+        const confirmed = await popup.confirm({
+            title: 'Delete Demo Request',
+            message: 'Are you sure you want to delete this demo request? This action cannot be undone.',
+            confirmText: 'Delete',
+            type: 'danger'
+        });
+        if (!confirmed) return;
         try {
             await api.delete(`/demo-requests/${id}`);
             setRequests(prev => prev.filter(r => r._id !== id));
+            popup.success('Demo request deleted successfully.', 'Deleted');
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to delete request');
+            popup.error(err.response?.data?.message || 'Failed to delete request');
         }
     };
 

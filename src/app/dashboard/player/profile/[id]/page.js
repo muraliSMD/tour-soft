@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, use } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Building2, MapPin, Trophy, Award } from 'lucide-react';
+import { ArrowLeft, Building2, MapPin, Trophy, Award, Users } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
 import api from '@/lib/axios';
@@ -10,6 +10,7 @@ import api from '@/lib/axios';
 export default function PlayerPublicProfilePage({ params }) {
     const { id } = use(params);
     const [data, setData] = useState(null);
+    const [matchTab, setMatchTab] = useState('all');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
@@ -64,7 +65,7 @@ export default function PlayerPublicProfilePage({ params }) {
                         <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-text-muted">
                             <span className="inline-flex items-center gap-1.5">
                                 <Building2 size={14} className="text-primary" />
-                                {profile.academy?.name || 'Independent Player'}
+                                {profile.academy?.name || profile.academyName || 'Independent Player'}
                             </span>
                             {profile.city && (
                                 <span className="inline-flex items-center gap-1.5">
@@ -93,15 +94,24 @@ export default function PlayerPublicProfilePage({ params }) {
 
             {/* Stats Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-                <Card className="p-4 text-center">
+                <Card
+                    onClick={() => setMatchTab('all')}
+                    className={`p-4 text-center cursor-pointer transition-colors ${matchTab === 'all' ? 'border-white/30' : 'hover:border-white/20'}`}
+                >
                     <div className="text-xs text-text-muted uppercase">Matches Played</div>
                     <div className="text-2xl sm:text-3xl font-bold text-white mt-1">{profile.matchesPlayed}</div>
                 </Card>
-                <Card className="p-4 text-center">
+                <Card
+                    onClick={() => setMatchTab('won')}
+                    className={`p-4 text-center cursor-pointer transition-colors ${matchTab === 'won' ? 'border-green-500/50 bg-green-500/5' : 'hover:border-green-500/30'}`}
+                >
                     <div className="text-xs text-text-muted uppercase">Matches Won</div>
                     <div className="text-2xl sm:text-3xl font-bold text-green-400 mt-1">{profile.matchesWon}</div>
                 </Card>
-                <Card className="p-4 text-center">
+                <Card
+                    onClick={() => setMatchTab('lost')}
+                    className={`p-4 text-center cursor-pointer transition-colors ${matchTab === 'lost' ? 'border-red-500/50 bg-red-500/5' : 'hover:border-red-500/30'}`}
+                >
                     <div className="text-xs text-text-muted uppercase">Matches Lost</div>
                     <div className="text-2xl sm:text-3xl font-bold text-red-400 mt-1">{profile.matchesLost}</div>
                 </Card>
@@ -111,37 +121,93 @@ export default function PlayerPublicProfilePage({ params }) {
                 </Card>
             </div>
 
-            {/* Recent Matches */}
+            {/* Match History with Tabs */}
             <Card className="p-5 sm:p-6">
-                <div className="flex items-center gap-2 mb-4">
-                    <Trophy size={18} className="text-primary" />
-                    <h2 className="text-lg font-semibold text-white">Recent Matches</h2>
-                </div>
-                {recentMatches.length === 0 ? (
-                    <p className="text-sm text-text-muted">No completed matches recorded yet.</p>
-                ) : (
-                    <div className="space-y-3">
-                        {recentMatches.map((m) => (
-                            <div key={m._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-background border border-white/5">
-                                <div>
-                                    <div className="text-sm font-medium text-white">
-                                        {m.team1?.name} <span className="text-primary font-bold">{m.team1?.score}</span>
-                                        {' - '}
-                                        <span className="text-primary font-bold">{m.team2?.score}</span> {m.team2?.name}
-                                    </div>
-                                    <div className="text-xs text-text-muted">{m.tournament?.title || 'Tournament'}</div>
-                                </div>
-                                <span className={`self-start sm:self-auto px-2.5 py-0.5 rounded-full text-xs font-medium uppercase ${
-                                    m.result === 'won' ? 'bg-green-500/10 text-green-400' :
-                                    m.result === 'lost' ? 'bg-red-500/10 text-red-400' :
-                                    'bg-yellow-500/10 text-yellow-400'
-                                }`}>
-                                    {m.result}
-                                </span>
-                            </div>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div className="flex items-center gap-2">
+                        <Trophy size={18} className="text-primary" />
+                        <h2 className="text-lg font-semibold text-white">Match History</h2>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                        {[
+                            { id: 'all', label: `All (${recentMatches.length})` },
+                            { id: 'won', label: `Won (${recentMatches.filter(m => m.result === 'won').length})` },
+                            { id: 'lost', label: `Lost (${recentMatches.filter(m => m.result === 'lost').length})` },
+                            { id: 'pending', label: `Upcoming (${recentMatches.filter(m => m.result === 'pending').length})` }
+                        ].map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setMatchTab(tab.id)}
+                                className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                    matchTab === tab.id
+                                        ? tab.id === 'won'
+                                            ? 'bg-green-500/20 border-green-500/50 text-green-400'
+                                            : tab.id === 'lost'
+                                            ? 'bg-red-500/20 border-red-500/50 text-red-400'
+                                            : 'bg-primary/20 border-primary text-white'
+                                        : 'bg-background border-white/10 text-text-muted hover:text-white'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
                         ))}
                     </div>
-                )}
+                </div>
+                {(() => {
+                    const filteredMatches = matchTab === 'all'
+                        ? recentMatches
+                        : recentMatches.filter((m) => m.result === matchTab);
+
+                    if (filteredMatches.length === 0) {
+                        return (
+                            <p className="text-sm text-text-muted">
+                                {matchTab === 'won'
+                                    ? 'No won matches recorded yet.'
+                                    : matchTab === 'lost'
+                                    ? 'No lost matches recorded yet.'
+                                    : 'No completed matches recorded yet.'}
+                            </p>
+                        );
+                    }
+
+                    return (
+                        <div className="space-y-3">
+                            {filteredMatches.map((m) => (
+                                <div key={m._id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-lg bg-background border border-white/5">
+                                    <div className="space-y-1">
+                                        <div className="text-sm font-medium text-white">
+                                            {m.team1?.name} <span className="text-primary font-bold">{m.team1?.score}</span>
+                                            {' - '}
+                                            <span className="text-primary font-bold">{m.team2?.score}</span> {m.team2?.name}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                                            <span>{m.tournament?.title || 'Tournament'}</span>
+                                            {m.eventType && (
+                                                <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[11px] text-white/80">
+                                                    {m.eventType}
+                                                </span>
+                                            )}
+                                            {m.partnerName && (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 border border-primary/25 text-[11px] text-primary font-medium">
+                                                    <Users size={11} />
+                                                    Partnered with: {m.partnerName}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <span className={`self-start sm:self-auto px-2.5 py-0.5 rounded-full text-xs font-medium uppercase ${
+                                        m.result === 'won' ? 'bg-green-500/10 text-green-400' :
+                                        m.result === 'lost' ? 'bg-red-500/10 text-red-400' :
+                                        'bg-yellow-500/10 text-yellow-400'
+                                    }`}>
+                                        {m.result}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    );
+                })()}
             </Card>
 
             {/* Tournaments History */}

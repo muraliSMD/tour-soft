@@ -5,6 +5,7 @@ import Registration from '@/models/Registration';
 import Tournament from '@/models/Tournament';
 import User from '@/models/User';
 import PlayerProfile from '@/models/PlayerProfile';
+import { protect } from '@/lib/auth';
 
 // POST /api/public/registrations
 export async function POST(req) {
@@ -17,16 +18,17 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Missing required fields' }, { status: 400 });
         }
 
-        // Check/Create User Logic
-        let userId = body.userId; // Allow frontend to pass ID if they just created it
-        
-        if (!userId && email) {
-             const normalizedEmail = email.toLowerCase();
-             const existingUser = await User.findOne({ email: normalizedEmail });
-             if (existingUser) {
-                 userId = existingUser._id;
-             }
+        // Require logged-in player account — registrations must happen from authenticated dashboard
+        let authedUser;
+        try {
+            authedUser = await protect(req);
+        } catch {
+            return NextResponse.json(
+                { message: 'Please register as a player and log in to register for a tournament.' },
+                { status: 401 }
+            );
         }
+        const userId = authedUser._id;
 
 
         const tournament = await Tournament.findById(tournamentId);
@@ -34,8 +36,15 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
         }
 
-        if (tournament.status === 'Completed') {
-            return NextResponse.json({ message: 'This tournament has already ended and registration is closed.' }, { status: 400 });
+        if (tournament.status !== 'Draft') {
+            return NextResponse.json(
+                {
+                    message: tournament.status === 'Active'
+                        ? 'Registration is closed because this tournament has already started. Only the academy admin can add participants now.'
+                        : 'Registration is closed because this tournament has ended.'
+                },
+                { status: 400 }
+            );
         }
 
         // Enforce tournament capacity

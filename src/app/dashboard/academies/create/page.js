@@ -12,6 +12,7 @@ export default function CreateAcademyPage() {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    const [fieldErrors, setFieldErrors] = useState({});
     const [isSlugManual, setIsSlugManual] = useState(false);
     
     // Basic form state
@@ -34,6 +35,9 @@ export default function CreateAcademyPage() {
                 name: value,
                 slug: isSlugManual ? prev.slug : toSlug(value)
             }));
+            if (fieldErrors.name || (!isSlugManual && fieldErrors.slug)) {
+                setFieldErrors(prev => ({ ...prev, name: '', slug: !isSlugManual ? '' : prev.slug }));
+            }
             return;
         }
         if (name === 'slug') {
@@ -42,22 +46,44 @@ export default function CreateAcademyPage() {
                 ...prev,
                 slug: value.toLowerCase().replace(/[^a-z0-9-]/g, '')
             }));
+            if (fieldErrors.slug) setFieldErrors(prev => ({ ...prev, slug: '' }));
             return;
         }
         setFormData(prev => ({ ...prev, [name]: value }));
+        if (fieldErrors[name]) setFieldErrors(prev => ({ ...prev, [name]: '' }));
     };
-
-
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        setLoading(true);
+        if (loading) return;
         setError(null);
+
+        const errs = {};
+        if (!formData.name.trim()) {
+            errs.name = 'Academy name is required.';
+        }
+        if (!formData.slug.trim()) {
+            errs.slug = 'Academy URL slug is required.';
+        } else if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(formData.slug.trim())) {
+            errs.slug = 'Use lowercase letters, numbers, and hyphens only (e.g. elite-sports-academy).';
+        }
+        if (formData.contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.contactEmail.trim())) {
+            errs.contactEmail = 'Please enter a valid contact email address.';
+        }
+        if (formData.website.trim() && !/^https?:\/\/.+/i.test(formData.website.trim())) {
+            errs.website = 'Website must start with http:// or https://';
+        }
+        setFieldErrors(errs);
+        if (Object.keys(errs).length > 0) return;
+
+        setLoading(true);
 
         try {
             // Construct payload matching Academy model
             const payload = {
                 ...formData,
+                name: formData.name.trim(),
+                slug: formData.slug.trim(),
                 location: {
                     city: formData.city
                 }
@@ -95,7 +121,7 @@ export default function CreateAcademyPage() {
                     </div>
                 )}
                 
-                <form onSubmit={handleSubmit} className="space-y-6">
+                <form onSubmit={handleSubmit} className="space-y-6" noValidate>
                     <div className="space-y-4">
                         <h2 className="text-lg font-semibold text-white border-b border-white/5 pb-2">Basic Details</h2>
                         
@@ -107,9 +133,16 @@ export default function CreateAcademyPage() {
                                 required
                                 value={formData.name}
                                 onChange={handleChange}
-                                className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                className={`w-full bg-background border rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 ${
+                                    fieldErrors.name
+                                        ? 'border-red-500 focus:ring-red-500/40'
+                                        : 'border-white/10 focus:ring-primary/50'
+                                }`}
                                 placeholder="e.g. Elite Sports Academy"
                             />
+                            {fieldErrors.name && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.name}</p>
+                            )}
                         </div>
 
                         <div>
@@ -121,6 +154,7 @@ export default function CreateAcademyPage() {
                                         onClick={() => {
                                             setIsSlugManual(false);
                                             setFormData(prev => ({ ...prev, slug: toSlug(prev.name) }));
+                                            setFieldErrors(prev => ({ ...prev, slug: '' }));
                                         }}
                                         className="text-xs text-primary hover:underline"
                                     >
@@ -134,9 +168,16 @@ export default function CreateAcademyPage() {
                                 required
                                 value={formData.slug}
                                 onChange={handleChange}
-                                className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 font-mono text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                className={`w-full bg-background border rounded-lg px-4 py-2 font-mono text-sm text-white focus:outline-none focus:ring-2 ${
+                                    fieldErrors.slug
+                                        ? 'border-red-500 focus:ring-red-500/40'
+                                        : 'border-white/10 focus:ring-primary/50'
+                                }`}
                                 placeholder="e.g. elite-sports-academy"
                             />
+                            {fieldErrors.slug && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.slug}</p>
+                            )}
                             <p className="text-xs text-text-muted mt-1.5">
                                 Portal URL:{' '}
                                 <span className="font-mono text-primary">
@@ -169,8 +210,15 @@ export default function CreateAcademyPage() {
                                     name="contactEmail"
                                     value={formData.contactEmail}
                                     onChange={handleChange}
-                                    className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                    className={`w-full bg-background border rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 ${
+                                        fieldErrors.contactEmail
+                                            ? 'border-red-500 focus:ring-red-500/40'
+                                            : 'border-white/10 focus:ring-primary/50'
+                                    }`}
                                 />
+                                {fieldErrors.contactEmail && (
+                                    <p className="mt-1 text-xs text-red-400">{fieldErrors.contactEmail}</p>
+                                )}
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-text-muted mb-1">Phone Number</label>
@@ -203,9 +251,16 @@ export default function CreateAcademyPage() {
                                     name="website"
                                     value={formData.website}
                                     onChange={handleChange}
-                                    className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                    className={`w-full bg-background border rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 ${
+                                        fieldErrors.website
+                                            ? 'border-red-500 focus:ring-red-500/40'
+                                            : 'border-white/10 focus:ring-primary/50'
+                                    }`}
                                     placeholder="https://..."
                                 />
+                                {fieldErrors.website && (
+                                    <p className="mt-1 text-xs text-red-400">{fieldErrors.website}</p>
+                                )}
                             </div>
                         </div>
                     </div>

@@ -4,6 +4,7 @@ import Tournament from '@/models/Tournament';
 import Match from '@/models/Match';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 
 // Ensure models
 import '@/models/Match';
@@ -25,6 +26,8 @@ export async function POST(req, { params }) {
         
         tournament.status = 'Draft';
         await tournament.save();
+
+        emitLiveUpdate({ type: 'tournament-reset', tournamentId: id });
 
         return NextResponse.json({ message: 'Tournament reset to Draft. Matches cleared.', tournament });
 

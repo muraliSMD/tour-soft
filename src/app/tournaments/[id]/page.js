@@ -1,284 +1,449 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import api from '@/lib/axios';
+import Navbar from '@/components/Navbar';
+import Footer from '@/components/Footer';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Loader from '@/components/ui/Loader';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
+import BracketViewer from '@/components/tournament/BracketViewer';
+import MatchTimer from '@/components/match/MatchTimer';
+import { Trophy, Award, RefreshCw, Users, GitBranch, Radio } from 'lucide-react';
 
 export default function PublicTournamentPage() {
     const params = useParams();
     const [tournament, setTournament] = useState(null);
     const [matches, setMatches] = useState([]);
-    const [registrations, setRegistrations] = useState([]); // Store registrations to find player names
+    const [registrations, setRegistrations] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [activeTab, setActiveTab] = useState('matches'); // 'matches' | 'bracket' | 'participants'
 
-    const fetchData = async (isPolling = false) => {
+    const fetchData = useCallback(async (isPolling = false) => {
+        if (!params.id) return;
+        if (!isPolling) setRefreshing(true);
         try {
-            // When polling, we might only want matches, but fetching all ensures sync
             const requests = [
-                api.get(`/tournaments/${params.id}`),
-                api.get(`/matches/tournament/${params.id}`)
+                fetch(`/api/public/tournaments/${params.id}`, { cache: 'no-store' }),
+                fetch(`/api/matches/tournament/${params.id}`, { cache: 'no-store' })
             ];
-            
-            // Only fetch registrations once initially or if needed
             if (!isPolling) {
-                requests.push(api.get(`/public/tournaments/${params.id}/teams`)); 
+                requests.push(fetch(`/api/public/tournaments/${params.id}/teams`, { cache: 'no-store' }));
             }
 
-            const results = await Promise.all(requests);
-            
-            const [tRes, mRes] = results;
-            const regRes = !isPolling ? results[2] : null;
+            const responses = await Promise.all(requests);
+            const [tRes, mRes] = responses;
+            const regRes = !isPolling ? responses[2] : null;
 
-            const tData = tRes.data.success ? tRes.data.data : tRes.data;
-            setTournament(tData);
-            setMatches(mRes.data);
-            
-            if (regRes) {
-                 setRegistrations(regRes.data.success ? regRes.data.data : regRes.data);
+            if (tRes.ok) {
+                const tJson = await tRes.json();
+                setTournament(tJson.success ? tJson.data : tJson);
             }
-
+            if (mRes.ok) {
+                const mJson = await mRes.json();
+                setMatches(Array.isArray(mJson) ? mJson : []);
+            }
+            if (regRes && regRes.ok) {
+                const rJson = await regRes.json();
+                setRegistrations(Array.isArray(rJson.data) ? rJson.data : (Array.isArray(rJson) ? rJson : []));
+            }
         } catch (error) {
-            console.error("Failed to fetch data", error);
+            console.error("Failed to fetch public tournament data", error);
         } finally {
-            if (!isPolling) setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        if (params.id) {
-            // Initial Fetch
-            fetchData();
-
-            // Poll every 5 seconds for live scores
-            const intervalId = setInterval(() => {
-                fetchData(true);
-            }, 5000);
-
-            return () => clearInterval(intervalId);
+            setLoading(false);
+            setRefreshing(false);
         }
     }, [params.id]);
+
+    const [isStreamConnected, setIsStreamConnected] = useState(false);
+
+    useEffect(() => {
+        if (!params.id) return;
+        fetchData(false);
+
+        // Real-time Server-Sent Events (SSE): re-renders immediately on every score/match/tournament change
+        let eventSource = null;
+        if (typeof window !== 'undefined' && typeof EventSource !== 'undefined') {
+            eventSource = new EventSource(`/api/public/live/stream?tournamentId=${encodeURIComponent(params.id)}`);
+            eventSource.onopen = () => setIsStreamConnected(true);
+            eventSource.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type && data.type !== 'connected') {
+                        fetchData(true);
+                    }
+                } catch {
+                    fetchData(true);
+                }
+            };
+            eventSource.onerror = () => {
+                setIsStreamConnected(false);
+            };
+        }
+
+        // Also re-sync immediately when user switches back to this browser tab
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                fetchData(true);
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        // Lightweight fallback poll (15s) for multi-instance deployments
+        const intervalId = setInterval(() => fetchData(true), 15000);
+
+        return () => {
+            if (eventSource) eventSource.close();
+            document.removeEventListener('visibilitychange', handleVisibility);
+            clearInterval(intervalId);
+        };
+    }, [params.id, fetchData]);
 
     if (loading) return <Loader fullScreen text="Loading Tournament..." />;
     if (!tournament) return <div className="text-white text-center py-20">Tournament not found</div>;
 
-    const isRegistrationOpen = tournament.status === 'Draft' || tournament.status === 'Upcoming';
-    const showMatches = tournament.status === 'Active' || tournament.status === 'Completed';
+    const isRegistrationOpen = tournament.status === 'Draft';
+    const isFull =
+        tournament.maxParticipants > 0 &&
+        (tournament.registeredCount || registrations.length) >= tournament.maxParticipants;
+    const showMatches = tournament.status === 'Active' || tournament.status === 'Completed' || matches.length > 0;
 
     const liveMatches = matches.filter(m => m.status === 'in-progress');
     const completedMatches = matches.filter(m => m.status === 'completed');
     const upcomingMatches = matches.filter(m => m.status === 'pending');
 
-    // Helper to find members by team name (Case Insensitive)
+    // Identify Tournament Champion if Final match is completed
+    const finalMatch = matches.find(m => m.group === 'Final' && m.status === 'completed' && m.winner);
+    const championName = finalMatch
+        ? (finalMatch.winner === 'team1' ? finalMatch.team1?.name : finalMatch.team2?.name)
+        : null;
+
     const getTeamMembers = (teamName) => {
         if (!teamName) return [];
-        const normalizedTeamName = teamName.toLowerCase().trim();
-        const reg = registrations.find(r => (r.teamName || '').toLowerCase().trim() === normalizedTeamName);
+        const normalized = teamName.toLowerCase().trim();
+        const reg = registrations.find(r => (r.teamName || '').toLowerCase().trim() === normalized);
         return reg ? reg.teamMembers : [];
     };
 
     return (
-        <div className="min-h-screen bg-background py-12 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-4xl mx-auto space-y-8">
-                <Breadcrumbs />
-                
-                {/* Header */}
-                <div className="bg-surface border border-white/5 rounded-2xl p-8 text-center relative overflow-hidden">
-                    <div className="relative z-10">
-                        <h1 className="text-2xl sm:text-4xl font-bold text-white mb-4">{tournament.title}</h1>
-                        <div className="flex justify-center gap-4 text-text-muted mb-6">
-                            <span>{tournament.game}</span>
-                            <span>•</span>
-                            <span>{tournament.format}</span>
-                            <span>•</span>
-                            <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
-                                tournament.status === 'Active' ? 'bg-green-500/10 text-green-500' :
-                                tournament.status === 'Completed' ? 'bg-blue-500/10 text-blue-500' :
-                                'bg-yellow-500/10 text-yellow-500'
-                            }`}>
-                                {tournament.status}
-                            </span>
-                        </div>
+        <div className="min-h-screen bg-background flex flex-col">
+            <Navbar />
+            <div className="flex-1 pt-24 pb-12 px-4 sm:px-6 lg:px-8">
+                <div className="max-w-5xl mx-auto space-y-8">
+                    <Breadcrumbs />
 
-                        {/* Registration CTA */}
-                        {isRegistrationOpen ? (
-                            <Link href={`/tournaments/${params.id}/register`}>
-                                <Button size="lg" className="animate-pulse">Register Now</Button>
-                            </Link>
-                        ) : (
-                            <div className="p-4 bg-white/5 rounded-lg inline-block border border-white/10">
-                                <p className="text-text-muted">Registration is closed. View live scores below.</p>
+                    {/* Header */}
+                    <div className="bg-surface border border-white/10 rounded-2xl p-6 sm:p-8 text-center relative overflow-hidden">
+                        <div className="relative z-10">
+                            {tournament.academy?.name && (
+                                <div className="inline-flex items-center px-3 py-1 rounded-full bg-primary/15 border border-primary/35 text-primary text-xs font-semibold mb-3">
+                                    Hosted by {tournament.academy.name}
+                                </div>
+                            )}
+                            <h1 className="text-2xl sm:text-4xl font-bold text-white mb-3">{tournament.title}</h1>
+                            <div className="flex flex-wrap justify-center items-center gap-2.5 text-sm text-text-muted mb-6">
+                                <span>{tournament.game}{tournament.event ? ` • ${tournament.event}` : ''}</span>
+                                <span>•</span>
+                                <span>{tournament.format}</span>
+                                <span>•</span>
+                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase ${
+                                    tournament.status === 'Active' ? 'bg-green-500/15 text-green-400 border border-green-500/30' :
+                                    tournament.status === 'Completed' ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30' :
+                                    'bg-primary/15 text-primary border border-primary/30'
+                                }`}>
+                                    {tournament.status === 'Draft' ? 'Open for Registration' : tournament.status === 'Active' ? 'Live Now' : tournament.status}
+                                </span>
                             </div>
-                        )}
-                    </div>
-                </div>
 
-                {/* Match List (Only if Active/Completed) */}
-                {showMatches && (
-                    <div className="space-y-8">
-                        
-                        {/* Live Matches */}
-                        {liveMatches.length > 0 && (
-                            <section>
-                                <div className="flex items-center justify-between mb-4">
-                                     <div className="flex items-center gap-2">
-                                        <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
-                                        <h2 className="text-xl font-bold text-white">Live Matches</h2>
+                            {/* Champion Banner */}
+                            {championName && (
+                                <div className="mb-6 max-w-md mx-auto p-4 rounded-xl bg-gradient-to-r from-yellow-500/15 via-primary/20 to-yellow-500/15 border border-primary/40">
+                                    <div className="flex items-center justify-center gap-2 text-primary text-xs font-bold uppercase tracking-wider mb-1">
+                                        <Trophy className="w-4 h-4" />
+                                        Tournament Champion
                                     </div>
-                                    <span className="text-xs text-text-muted animate-pulse">Updating live...</span>
-                                </div>
-                               
-                                <div className="grid gap-4">
-                                    {liveMatches.map(match => (
-                                        <MatchCard 
-                                            key={match._id} 
-                                            match={match} 
-                                            getTeamMembers={getTeamMembers}
-                                        />
-                                    ))}
-                                </div>
-                            </section>
-                        )}
-
-                        {/* Upcoming Matches (If Active) */}
-                        {tournament.status === 'Active' && upcomingMatches.length > 0 && (
-                            <section>
-                                <h2 className="text-xl font-bold text-white mb-4">Upcoming Matches</h2>
-                                <div className="grid gap-4 md:grid-cols-2">
-                                    {upcomingMatches.map(match => (
-                                        <MatchCard 
-                                            key={match._id} 
-                                            match={match} 
-                                            simple 
-                                            getTeamMembers={getTeamMembers}
-                                        />
-                                    ))}
-                                </div>
-                            </section>
-                        )}
-
-                        {/* Completed Results - Grouped by Round */}
-                        {completedMatches.length > 0 && (
-                            <section>
-                                <h2 className="text-xl font-bold text-white mb-6 border-b border-white/10 pb-2">Recent Results</h2>
-                                
-                                {(() => {
-                                    // Group matches by Round Name
-                                    const groupedResults = completedMatches.reduce((acc, match) => {
-                                        const roundName = match.group || (match.round ? `Round ${match.round}` : 'Other Matches');
-                                        if (!acc[roundName]) acc[roundName] = [];
-                                        acc[roundName].push(match);
-                                        return acc;
-                                    }, {});
-
-                                    const sortedGroups = Object.keys(groupedResults); // You might want custom sorting here if needed
-
-                                    return (
-                                        <div className="space-y-8">
-                                            {sortedGroups.map(groupName => (
-                                                <div key={groupName}>
-                                                    <h3 className="text-lg font-semibold text-primary mb-3 px-1">{groupName}</h3>
-                                                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                                                        {groupedResults[groupName].map(match => (
-                                                            <MatchCard 
-                                                                key={match._id} 
-                                                                match={match} 
-                                                                getTeamMembers={getTeamMembers}
-                                                            />
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            ))}
+                                    <div className="text-xl sm:text-2xl font-extrabold text-white">
+                                        {championName}
+                                    </div>
+                                    {finalMatch && (
+                                        <div className="text-xs text-text-muted mt-1">
+                                            Final Score: {finalMatch.team1?.name} {finalMatch.team1?.score} – {finalMatch.team2?.score} {finalMatch.team2?.name}
                                         </div>
-                                    );
-                                })()}
-                            </section>
-                        )}
+                                    )}
+                                </div>
+                            )}
 
-                        {matches.length === 0 && (
-                            <div className="text-center py-10 text-text-muted">
-                                Matches have not been scheduled yet.
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                 {/* Participants / Teams List */}
-                 {registrations.length > 0 && (
-                    <section className="pt-8 border-t border-white/10">
-                        <h2 className="text-xl font-bold text-white mb-4">Participants</h2>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                            {registrations.map((reg) => (
-                                <Card key={reg._id} className="p-4 bg-surface/50 border-white/5">
-                                    <div className="font-semibold text-white">{reg.teamName}</div>
-                                    <div className="text-sm text-text-muted mt-1">
-                                        {reg.teamMembers.map(m => m.name).join(', ')}
+                            {/* Registration CTA or Live Indicator */}
+                            {isRegistrationOpen && !isFull ? (
+                                <Link href={`/tournaments/${params.id}/register`}>
+                                    <Button size="lg">Register as Player</Button>
+                                </Link>
+                            ) : isRegistrationOpen && isFull ? (
+                                <div className="p-3 bg-white/5 rounded-lg inline-block border border-white/10 text-sm text-text-muted">
+                                    Registration slots are full ({tournament.registeredCount}/{tournament.maxParticipants}).
+                                </div>
+                            ) : (
+                                <div className="flex flex-wrap items-center justify-center gap-3">
+                                    <div className="px-4 py-2 bg-white/5 rounded-xl border border-white/10 text-xs sm:text-sm text-text-muted flex items-center gap-2">
+                                        {tournament.status === 'Active' && (
+                                            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                                        )}
+                                        <span>
+                                            {liveMatches.length} Live • {completedMatches.length} Completed • {upcomingMatches.length} Upcoming
+                                        </span>
                                     </div>
-                                </Card>
-                            ))}
+                                    <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => fetchData(false)}
+                                        disabled={refreshing}
+                                    >
+                                        <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${refreshing ? 'animate-spin' : ''}`} />
+                                        Refresh
+                                    </Button>
+                                </div>
+                            )}
                         </div>
-                    </section>
-                )}
+                    </div>
+
+                    {/* Public View Tabs */}
+                    <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('matches')}
+                            className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                                activeTab === 'matches'
+                                    ? 'bg-primary text-[#171717]'
+                                    : 'bg-surface text-text-muted hover:text-white border border-white/10'
+                            }`}
+                        >
+                            <Radio className="w-4 h-4" />
+                            Live Scores &amp; Matches ({matches.length})
+                        </button>
+                        {showMatches && (
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('bracket')}
+                                className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                                    activeTab === 'bracket'
+                                        ? 'bg-primary text-[#171717]'
+                                        : 'bg-surface text-text-muted hover:text-white border border-white/10'
+                                }`}
+                            >
+                                <GitBranch className="w-4 h-4" />
+                                Bracket View
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('participants')}
+                            className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                                activeTab === 'participants'
+                                    ? 'bg-primary text-[#171717]'
+                                    : 'bg-surface text-text-muted hover:text-white border border-white/10'
+                            }`}
+                        >
+                            <Users className="w-4 h-4" />
+                            Participants ({registrations.length})
+                        </button>
+                    </div>
+
+                    {/* TAB 1: MATCHES & LIVE SCORES */}
+                    {activeTab === 'matches' && (
+                        <div className="space-y-8">
+                            {/* Live Matches */}
+                            {liveMatches.length > 0 && (
+                                <section>
+                                    <div className="flex items-center justify-between mb-4">
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+                                            <h2 className="text-xl font-bold text-white">Live Matches ({liveMatches.length})</h2>
+                                        </div>
+                                        <span className="text-xs text-red-400 font-medium">
+                                            {isStreamConnected ? 'Real-Time Live' : 'Auto-updating...'}
+                                        </span>
+                                    </div>
+                                    <div className="grid gap-4">
+                                        {liveMatches.map(match => (
+                                            <MatchCard key={match._id} match={match} getTeamMembers={getTeamMembers} />
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
+
+                            {/* Upcoming Matches */}
+                            {upcomingMatches.length > 0 && (
+                                <section>
+                                    <h2 className="text-xl font-bold text-white mb-4">Upcoming Matches ({upcomingMatches.length})</h2>
+                                    <div className="grid gap-4 md:grid-cols-2">
+                                        {upcomingMatches.map(match => (
+                                            <MatchCard key={match._id} match={match} simple getTeamMembers={getTeamMembers} />
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
+
+                            {/* Completed Results */}
+                            {completedMatches.length > 0 && (
+                                <section>
+                                    <h2 className="text-xl font-bold text-white mb-6 border-b border-white/10 pb-2">
+                                        Completed Matches &amp; Winners ({completedMatches.length})
+                                    </h2>
+                                    {(() => {
+                                        const groupedResults = completedMatches.reduce((acc, match) => {
+                                            const roundName = match.group || (match.round ? `Round ${match.round}` : 'Matches');
+                                            if (!acc[roundName]) acc[roundName] = [];
+                                            acc[roundName].push(match);
+                                            return acc;
+                                        }, {});
+
+                                        return (
+                                            <div className="space-y-8">
+                                                {Object.keys(groupedResults).map(groupName => (
+                                                    <div key={groupName}>
+                                                        <h3 className="text-lg font-semibold text-primary mb-3 px-1">{groupName}</h3>
+                                                        <div className="grid gap-4 md:grid-cols-2">
+                                                            {groupedResults[groupName].map(match => (
+                                                                <MatchCard key={match._id} match={match} getTeamMembers={getTeamMembers} />
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        );
+                                    })()}
+                                </section>
+                            )}
+
+                            {matches.length === 0 && (
+                                <Card className="p-10 text-center text-text-muted">
+                                    Matches have not been generated yet. Check back once the tournament starts!
+                                </Card>
+                            )}
+                        </div>
+                    )}
+
+                    {/* TAB 2: BRACKET VIEW */}
+                    {activeTab === 'bracket' && (
+                        <Card className="p-4 sm:p-6 bg-surface-highlight/20 overflow-hidden min-h-[380px]">
+                            <BracketViewer
+                                matches={matches}
+                                format={tournament.format}
+                                interactive={false}
+                            />
+                        </Card>
+                    )}
+
+                    {/* TAB 3: PARTICIPANTS */}
+                    {activeTab === 'participants' && (
+                        <section>
+                            {registrations.length === 0 ? (
+                                <Card className="p-10 text-center text-text-muted">
+                                    No participants registered yet.
+                                </Card>
+                            ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                                    {registrations.map((reg) => (
+                                        <Card key={reg._id} className="p-4 bg-surface/50 border-white/10">
+                                            <div className="font-semibold text-white">{reg.teamName}</div>
+                                            <div className="text-sm text-text-muted mt-1">
+                                                {reg.teamMembers.map(m => m.name).join(', ')}
+                                            </div>
+                                        </Card>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    )}
+                </div>
             </div>
+            <Footer />
         </div>
     );
 }
 
 function MatchCard({ match, simple, getTeamMembers }) {
-    const team1Name = match.team1?.name || (typeof match.team1 === 'string' ? match.team1 : 'N/A');
-    const team2Name = match.team2?.name || (typeof match.team2 === 'string' ? match.team2 : 'N/A');
-    
-    // Fetch members if function provided
+    const team1Name = match.team1?.name || (typeof match.team1 === 'string' ? match.team1 : 'TBD');
+    const team2Name = match.team2?.name || (typeof match.team2 === 'string' ? match.team2 : 'TBD');
+
     const team1Members = getTeamMembers ? getTeamMembers(team1Name) : [];
     const team2Members = getTeamMembers ? getTeamMembers(team2Name) : [];
-    
-    // Format members string: "John, Doe"
+
     const t1MembersStr = team1Members.map(m => m.name).join(', ');
     const t2MembersStr = team2Members.map(m => m.name).join(', ');
 
-    return (
-        <Card className="p-4 hover:border-primary/30 transition-all duration-300">
-            <div className="flex flex-col gap-4">
-                <div className="flex items-center justify-between gap-2 sm:gap-4 flex-1">
-                    {/* Team 1 */}
-                    <div className={`flex-1 text-right flex flex-col items-end ${match.winner === 'team1' ? 'text-green-500' : 'text-white'}`}>
-                        <div className="text-sm sm:text-lg font-bold truncate max-w-[120px] sm:max-w-none">{team1Name}</div>
-                        {t1MembersStr && t1MembersStr !== team1Name && (
-                            <div className="text-[10px] sm:text-xs text-text-muted truncate max-w-[100px] sm:max-w-none">{t1MembersStr}</div>
-                        )}
-                        {!simple && <div className="text-2xl sm:text-3xl font-mono mt-1 font-bold">{match.team1?.score || 0}</div>}
-                    </div>
+    const isLive = match.status === 'in-progress';
+    const isCompleted = match.status === 'completed';
+    const winnerName =
+        match.winner === 'team1' ? team1Name : match.winner === 'team2' ? team2Name : null;
 
-                    {/* VS / Status */}
-                    <div className="px-2 sm:px-4 text-center min-w-[80px] sm:min-w-[100px]">
-                        {(match.group || match.round) && (
-                            <div className="text-[10px] font-bold text-primary mb-1 uppercase tracking-wider">
-                                {match.group || `Round ${match.round}`}
-                            </div>
-                        )}
-                        <div className="text-xs text-text-muted mb-1 font-medium italic">vs</div>
-                        <span className={`text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full uppercase border font-bold ${
-                            match.status === 'in-progress' ? 'bg-red-500/10 text-red-500 border-red-500/20 animate-pulse' :
-                            match.status === 'completed' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+    return (
+        <Card
+            className={`p-4 sm:p-5 transition-all duration-300 ${
+                isLive ? 'border-red-500/40 bg-surface shadow-lg shadow-red-500/5' : 'hover:border-primary/30'
+            }`}
+        >
+            <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between text-[11px] text-text-muted border-b border-white/5 pb-2">
+                    <span className="font-semibold text-primary uppercase tracking-wider">
+                        Match #{match.matchNumber} • {match.group || `Round ${match.round || 1}`}
+                    </span>
+                    <div className="flex items-center gap-2">
+                        <MatchTimer match={match} compact />
+                        <span>Target: {match.targetScore || 21} pts</span>
+                        <span className={`px-2 py-0.5 rounded-full uppercase border font-bold text-[10px] ${
+                            isLive ? 'bg-red-500/15 text-red-400 border-red-500/30 animate-pulse' :
+                            isCompleted ? 'bg-green-500/15 text-green-400 border-green-500/30' :
                             'bg-white/5 text-text-muted border-white/10'
                         }`}>
-                            {match.status === 'in-progress' ? 'LIVE' : match.status}
+                            {isLive ? 'LIVE' : isCompleted ? 'Completed' : 'Upcoming'}
                         </span>
+                    </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 sm:gap-4">
+                    {/* Team 1 */}
+                    <div className={`flex-1 text-right flex flex-col items-end ${match.winner === 'team1' ? 'text-green-400' : 'text-white'}`}>
+                        <div className="text-sm sm:text-lg font-bold truncate max-w-[130px] sm:max-w-none">{team1Name}</div>
+                        {t1MembersStr && t1MembersStr !== team1Name && (
+                            <div className="text-[10px] sm:text-xs text-text-muted truncate max-w-[110px] sm:max-w-none">{t1MembersStr}</div>
+                        )}
+                        {!simple && (
+                            <div className="text-2xl sm:text-3xl font-mono mt-1 font-extrabold tabular-nums">
+                                {match.team1?.score ?? 0}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* VS */}
+                    <div className="px-2 sm:px-4 text-center">
+                        <div className="text-xs text-text-muted font-semibold uppercase">VS</div>
                     </div>
 
                     {/* Team 2 */}
-                    <div className={`flex-1 text-left flex flex-col items-start ${match.winner === 'team2' ? 'text-green-500' : 'text-white'}`}>
-                        <div className="text-sm sm:text-lg font-bold truncate max-w-[120px] sm:max-w-none">{team2Name}</div>
+                    <div className={`flex-1 text-left flex flex-col items-start ${match.winner === 'team2' ? 'text-green-400' : 'text-white'}`}>
+                        <div className="text-sm sm:text-lg font-bold truncate max-w-[130px] sm:max-w-none">{team2Name}</div>
                         {t2MembersStr && t2MembersStr !== team2Name && (
-                             <div className="text-[10px] sm:text-xs text-text-muted truncate max-w-[100px] sm:max-w-none">{t2MembersStr}</div>
+                            <div className="text-[10px] sm:text-xs text-text-muted truncate max-w-[110px] sm:max-w-none">{t2MembersStr}</div>
                         )}
-                        {!simple && <div className="text-2xl sm:text-3xl font-mono mt-1 font-bold">{match.team2?.score || 0}</div>}
+                        {!simple && (
+                            <div className="text-2xl sm:text-3xl font-mono mt-1 font-extrabold tabular-nums">
+                                {match.team2?.score ?? 0}
+                            </div>
+                        )}
                     </div>
                 </div>
+
+                {/* Winner Footer */}
+                {isCompleted && winnerName && (
+                    <div className="pt-2 border-t border-white/5 flex items-center justify-center gap-1.5 text-xs font-semibold text-green-400">
+                        <Award className="w-4 h-4 shrink-0" />
+                        <span>Winner: {winnerName}</span>
+                    </div>
+                )}
             </div>
         </Card>
     );

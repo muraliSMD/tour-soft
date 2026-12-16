@@ -18,7 +18,8 @@ const badmintonEvents = [
   "Women's Singles",
   "Men's Doubles",
   "Women's Doubles",
-  "Mixed Doubles"
+  "Mixed Doubles",
+  "Jumbled Doubles"
 ];
 
 const badmintonTournamentTypes = [
@@ -49,6 +50,8 @@ export default function CreateTournamentPage() {
       selectedAcademy: preSelectedAcademyId || ''
   });
 
+  const [fieldErrors, setFieldErrors] = useState({});
+
   const { title, game, format, event, startDate, maxParticipants, selectedAcademy } = formData;
 
   // Get academies from user profile
@@ -62,28 +65,44 @@ export default function CreateTournamentPage() {
   // But usually Owner operates via the Academy Dashboard context.
   
   // Filter for unique academies just in case
-  const availableAcademies = userAcademies; 
+  const availableAcademies = userAcademies;
 
-  // Auto-select if only one academy and none pre-selected
-  useEffect(() => {
-      if (!selectedAcademy && availableAcademies.length === 1) {
-          setFormData(prev => ({ ...prev, selectedAcademy: availableAcademies[0].academy?._id || availableAcademies[0].academy }));
-      }
-  }, [availableAcademies, selectedAcademy]); 
+  // Derive effective academy without triggering setState in an effect
+  const effectiveAcademy = selectedAcademy || (
+      availableAcademies.length === 1
+          ? (availableAcademies[0].academy?._id || availableAcademies[0].academy)
+          : ''
+  );
 
   const onChange = (e) => {
+      const { name, value } = e.target;
       setFormData((prevState) => ({
           ...prevState,
-          [e.target.name]: e.target.value,
+          [name]: value,
       }));
+      if (fieldErrors[name]) {
+          setFieldErrors((prev) => ({ ...prev, [name]: '' }));
+      }
   };
 
   const onSubmit = async (e) => {
       e.preventDefault();
-      
+      if (isLoading) return;
+
+      const errs = {};
+      if (!title.trim()) errs.title = 'Tournament name is required.';
+      if (game === 'Badminton' && !event) errs.event = 'Please select a badminton event.';
+      if (!format) errs.format = 'Please select a tournament type.';
+      const parsedMax = Number(maxParticipants);
+      if (!maxParticipants || Number.isNaN(parsedMax) || parsedMax < 2) {
+          errs.maxParticipants = 'Max teams must be at least 2.';
+      }
+      setFieldErrors(errs);
+      if (Object.keys(errs).length > 0) return;
+
       const payload = { 
-          title, game, format, event, startDate, maxParticipants,
-          academy: selectedAcademy || undefined
+          title: title.trim(), game, format, event, startDate, maxParticipants: parsedMax,
+          academy: effectiveAcademy || undefined
       };
 
       const newTournament = await createTournament(payload);
@@ -113,7 +132,7 @@ export default function CreateTournamentPage() {
       )}
 
       <Card className="p-8">
-        <form className="space-y-8" onSubmit={onSubmit}>
+        <form className="space-y-8" onSubmit={onSubmit} noValidate>
           {/* Tournament Details */}
           <section className="space-y-4">
             <h2 className="text-xl font-semibold text-white border-b border-white/5 pb-2">Details</h2>
@@ -145,6 +164,7 @@ export default function CreateTournamentPage() {
                 value={title}
                 onChange={onChange}
                 placeholder="Ex: Winter Championship 2024" 
+                error={fieldErrors.title}
                 required
             />
 
@@ -170,12 +190,19 @@ export default function CreateTournamentPage() {
                   name="event"
                   value={event}
                   onChange={onChange}
-                  className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder-text-muted/50"
+                  className={`w-full bg-surface-highlight border rounded-lg px-4 py-2.5 text-white focus:ring-2 outline-none transition-all placeholder-text-muted/50 ${
+                    fieldErrors.event
+                      ? 'border-red-500 focus:ring-red-500/40'
+                      : 'border-white/10 focus:ring-primary focus:border-transparent'
+                  }`}
                   required
                 >
                   <option value="" disabled>Select an event</option>
                   {badmintonEvents.map(e => <option key={e} value={e}>{e}</option>)}
                 </select>
+                {fieldErrors.event && (
+                  <p className="mt-1.5 text-xs text-red-400">{fieldErrors.event}</p>
+                )}
               </div>
              </div>
              
@@ -210,14 +237,16 @@ export default function CreateTournamentPage() {
                     value={maxParticipants}
                     onChange={onChange}
                     type="number" 
+                    min={2}
                     placeholder="16"
+                    error={fieldErrors.maxParticipants}
                 />
             </div>
           </section>
 
           <div className="pt-4 flex items-center justify-end gap-4">
              <Button variant="ghost" type="button" onClick={() => router.back()}>Cancel</Button>
-             <Button disabled={isLoading}>
+             <Button type="submit" disabled={isLoading}>
                 {isLoading ? <Loader size="small" /> : 'Create Tournament'}
              </Button>
           </div>

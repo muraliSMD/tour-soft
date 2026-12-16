@@ -30,16 +30,16 @@ const memberSchema = mongoose.Schema({
         type: Date,
         default: Date.now
     },
-    type: { // Distinction for attendance
+    type: { // 'training' = Training Student, 'player' = Membership Player
         type: String,
-        enum: ['training', 'player'], 
+        enum: ['training', 'player'],
         default: 'player',
         required: true
     },
     batch: {
         type: String,
-        enum: ['morning', 'evening_1', 'evening_2', 'special_training', 'evening'],
-        required: true
+        required: true,
+        trim: true
     },
     category: {
         type: String,
@@ -51,11 +51,23 @@ const memberSchema = mongoose.Schema({
         enum: ['active', 'inactive'],
         default: 'active'
     },
+    monthlyFee: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
     fees: [{
-        month: { type: String, required: true }, // e.g., "2026-01"
-        amount: { type: Number, required: true },
-        status: { type: String, enum: ['paid', 'pending'], default: 'pending' },
-        paidDate: { type: Date }
+        month: { type: String, required: true }, // e.g., "2026-12"
+        amount: { type: Number, required: true, min: 0 },
+        paidAmount: { type: Number, default: 0, min: 0 },
+        status: { type: String, enum: ['paid', 'partial', 'pending'], default: 'pending' },
+        paymentMethod: {
+            type: String,
+            enum: ['cash', 'upi', 'card', 'bank_transfer', 'other'],
+            default: 'cash'
+        },
+        paidDate: { type: Date },
+        remarks: { type: String, default: '' }
     }],
     notes: {
         type: String,
@@ -67,5 +79,10 @@ const memberSchema = mongoose.Schema({
 
 memberSchema.index({ tenantId: 1, name: 1 });
 memberSchema.index({ tenantId: 1, batch: 1, status: 1 });
+memberSchema.index({ tenantId: 1, type: 1, status: 1 });
 
-module.exports = mongoose.models.Member || mongoose.model('Member', memberSchema);
+if (process.env.NODE_ENV === 'development' && mongoose.models.Member) {
+    delete mongoose.models.Member;
+}
+
+module.exports = mongoose.model('Member', memberSchema);

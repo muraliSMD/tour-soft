@@ -4,6 +4,7 @@ import Match from '@/models/Match';
 import Tournament from '@/models/Tournament';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, withTenantFilter, TenantError } from '@/lib/tenant';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 import Academy from '@/models/Academy';
 
 // Ensure models are registered
@@ -87,22 +88,42 @@ export async function POST(req) {
         const body = await req.json();
         const { tournament, matchNumber, team1, team2, targetScore, group } = body;
 
-        if (!tournament || !matchNumber || !team1 || !team2) {
-            return NextResponse.json({ message: 'Please provide all required fields' }, { status: 400 });
+        const cleanTeam1 = typeof team1 === 'string' ? team1.trim() : '';
+        const cleanTeam2 = typeof team2 === 'string' ? team2.trim() : '';
+        const parsedMatchNum = Number(matchNumber);
+        const parsedTargetScore = targetScore !== undefined && targetScore !== '' ? Number(targetScore) : 20;
+
+        if (!tournament || !cleanTeam1 || !cleanTeam2) {
+            return NextResponse.json({ message: 'Tournament, Team 1, and Team 2 are required' }, { status: 400 });
+        }
+        if (cleanTeam1.toLowerCase() === cleanTeam2.toLowerCase()) {
+            return NextResponse.json({ message: 'Team 1 and Team 2 must be different teams' }, { status: 400 });
+        }
+        if (!Number.isFinite(parsedMatchNum) || parsedMatchNum < 1) {
+            return NextResponse.json({ message: 'Match number must be at least 1' }, { status: 400 });
+        }
+        if (!Number.isFinite(parsedTargetScore) || parsedTargetScore < 1) {
+            return NextResponse.json({ message: 'Target score must be at least 1' }, { status: 400 });
         }
 
         const tournamentDoc = await Tournament.findById(tournament);
         assertTenantAccess(tournamentDoc, tenantCtx);
 
+        if (tournamentDoc.status === 'Completed') {
+            return NextResponse.json({ message: 'Cannot add matches to a completed tournament' }, { status: 400 });
+        }
+
         const match = await Match.create({
             tenantId: tournamentDoc.tenantId,
             tournament,
-            matchNumber,
-            team1: { name: team1, score: 0 },
-            team2: { name: team2, score: 0 },
-            targetScore: targetScore || 20,
-            group: group || 'League'
+            matchNumber: parsedMatchNum,
+            team1: { name: cleanTeam1, score: 0 },
+            team2: { name: cleanTeam2, score: 0 },
+            targetScore: parsedTargetScore,
+            group: group?.trim() || 'League'
         });
+
+        emitLiveUpdate({ type: 'match-created', tournamentId: tournament, matchId: match._id });
 
         return NextResponse.json(match, { status: 201 });
     } catch (error) {

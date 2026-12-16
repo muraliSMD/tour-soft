@@ -31,13 +31,13 @@ export default function RefereeMatchesPage() {
                     matches.map((match) => (
                         <Card key={match._id} className="p-4 flex flex-col md:flex-row justify-between items-center gap-4">
                             <div className="flex-1">
-                                <div className="text-sm text-primary mb-1">{match.tournament?.name || 'Tournament Match'}</div>
+                                <div className="text-sm text-primary mb-1">{match.tournament?.title || 'Tournament Match'}</div>
                                 <div className="flex items-center gap-4 text-white text-lg font-bold">
-                                    <span className={match.winner === match.team1?._id ? 'text-green-400' : ''}>
+                                    <span className={match.winner === 'team1' ? 'text-green-400' : ''}>
                                         {match.team1?.name || 'TBD'}
                                     </span>
                                     <span className="text-text-muted text-sm px-2">VS</span>
-                                    <span className={match.winner === match.team2?._id ? 'text-green-400' : ''}>
+                                    <span className={match.winner === 'team2' ? 'text-green-400' : ''}>
                                         {match.team2?.name || 'TBD'}
                                     </span>
                                 </div>

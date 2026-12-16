@@ -5,7 +5,9 @@ import { useParams, useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import useMemberStore from '@/store/useMemberStore';
-import api from '@/lib/axios'; // Keep for fees/notes if store doesn't handle them
+import api from '@/lib/axios';
+import { getBatchLabel } from '@/lib/batches';
+import { popup } from '@/store/usePopupStore'; // Keep for fees/notes if store doesn't handle them
 import { useState, useEffect } from 'react'; // Explicit import
 
 export default function MemberProfilePage() {
@@ -20,12 +22,19 @@ export default function MemberProfilePage() {
     // Fee Form State
     const [feeMonth, setFeeMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM
     const [feeAmount, setFeeAmount] = useState('');
+    const [feeStatus, setFeeStatus] = useState('paid');
+    const [feePaidAmount, setFeePaidAmount] = useState('');
+    const [feeMethod, setFeeMethod] = useState('upi');
+    const [feeRemarks, setFeeRemarks] = useState('');
 
     useEffect(() => {
         const fetchMember = async () => {
             try {
                 const res = await api.get(`/members/${params.id}`);
                 setMember(res.data);
+                if (res.data?.monthlyFee) {
+                    setFeeAmount(String(res.data.monthlyFee));
+                }
                 setLoading(false);
             } catch (error) {
                 console.error(error);
@@ -35,30 +44,52 @@ export default function MemberProfilePage() {
         fetchMember();
     }, [params.id]);
 
+    const [savingFee, setSavingFee] = useState(false);
+    const [savingNotes, setSavingNotes] = useState(false);
+
+    const isFeeFormValid =
+        Boolean(feeMonth) &&
+        Number(feeAmount) > 0 &&
+        (feeStatus !== 'partial' || (Number(feePaidAmount) > 0 && Number(feePaidAmount) < Number(feeAmount)));
+
     const handleAddFee = async (e) => {
         e.preventDefault();
+        if (!isFeeFormValid || savingFee) return;
+        setSavingFee(true);
         try {
+            const amountNum = Number(feeAmount);
             const res = await api.post(`/members/${params.id}/fees`, {
                 month: feeMonth,
-                amount: feeAmount,
-                status: 'paid'
+                amount: amountNum,
+                paidAmount: feeStatus === 'partial' ? Number(feePaidAmount) : feeStatus === 'paid' ? amountNum : 0,
+                status: feeStatus,
+                paymentMethod: feeMethod,
+                remarks: feeRemarks
             });
             setMember(res.data);
-            setFeeAmount('');
-            alert('Fee recorded successfully');
+            setFeePaidAmount('');
+            setFeeRemarks('');
+            popup.success('Fee recorded successfully!', 'Fee Recorded');
         } catch (error) {
             console.error(error);
-            alert('Failed to record fee');
+            popup.error(error.response?.data?.message || 'Failed to record fee');
+        } finally {
+            setSavingFee(false);
         }
     };
 
     const handleUpdateNotes = async () => {
+        if (savingNotes) return;
+        setSavingNotes(true);
         try {
             const res = await api.put(`/members/${params.id}`, { notes: member.notes });
             setMember(res.data);
-            alert('Notes updated');
+            popup.success('Notes updated successfully.', 'Notes Saved');
         } catch (error) {
             console.error(error);
+            popup.error(error.response?.data?.message || 'Failed to update notes');
+        } finally {
+            setSavingNotes(false);
         }
     };
 
@@ -72,10 +103,11 @@ export default function MemberProfilePage() {
     const confirmDelete = async () => {
         try {
             await deleteMember(member._id);
+            await popup.success('Member deleted successfully.', 'Member Deleted');
             router.push('/dashboard/indoor-players');
         } catch (error) {
             console.error("Failed to delete member", error);
-            alert("Failed to delete member");
+            popup.error(error.response?.data?.message || 'Failed to delete member');
             setShowDeleteModal(false);
         }
     };
@@ -130,7 +162,7 @@ export default function MemberProfilePage() {
                         }`}>
                             {member.status}
                         </span>
-                        <p className="text-sm text-text-muted mt-2 capitalize">{member.batch} Batch</p>
+                        <p className="text-sm text-text-muted mt-2">{getBatchLabel(member.batch)}</p>
                     </div>
                 </div>
             </Card>
@@ -140,30 +172,94 @@ export default function MemberProfilePage() {
                 {/* Fees Section */}
                 <div className="space-y-4">
                     <Card className="p-6">
-                        <h3 className="text-lg font-bold text-white mb-4">Record Payment</h3>
-                        <form onSubmit={handleAddFee} className="flex gap-4 items-end">
-                            <div className="flex-1">
-                                <label className="text-xs text-text-muted block mb-1">Month</label>
-                                <input 
-                                    type="month" 
-                                    value={feeMonth}
-                                    onChange={e => setFeeMonth(e.target.value)}
-                                    className="w-full bg-surface border border-white/10 rounded px-2 py-1.5 text-white"
-                                    required
-                                />
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="text-lg font-bold text-white">Record Payment</h3>
+                            {member.monthlyFee > 0 && (
+                                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-primary/15 text-primary">
+                                    Monthly Fee: ₹{member.monthlyFee}
+                                </span>
+                            )}
+                        </div>
+                        <form onSubmit={handleAddFee} className="space-y-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="text-xs text-text-muted block mb-1">Month</label>
+                                    <input 
+                                        type="month" 
+                                        value={feeMonth}
+                                        onChange={e => setFeeMonth(e.target.value)}
+                                        className="w-full bg-surface border border-white/10 rounded px-2.5 py-1.5 text-white text-sm"
+                                        required
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-xs text-text-muted block mb-1">Total Fee (₹)</label>
+                                    <input 
+                                        type="number" 
+                                        min="1"
+                                        value={feeAmount}
+                                        onChange={e => setFeeAmount(e.target.value)}
+                                        className="w-full bg-surface border border-white/10 rounded px-2.5 py-1.5 text-white text-sm"
+                                        placeholder="1500"
+                                        required
+                                    />
+                                </div>
                             </div>
-                            <div className="flex-1">
-                                <label className="text-xs text-text-muted block mb-1">Amount (₹)</label>
-                                <input 
-                                    type="number" 
-                                    value={feeAmount}
-                                    onChange={e => setFeeAmount(e.target.value)}
-                                    className="w-full bg-surface border border-white/10 rounded px-2 py-1.5 text-white"
-                                    placeholder="0.00"
-                                    required
-                                />
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="text-xs text-text-muted block mb-1">Status</label>
+                                    <select
+                                        value={feeStatus}
+                                        onChange={e => setFeeStatus(e.target.value)}
+                                        className="w-full bg-surface border border-white/10 rounded px-2.5 py-1.5 text-white text-sm"
+                                    >
+                                        <option value="paid">Paid (Full)</option>
+                                        <option value="partial">Partial</option>
+                                        <option value="pending">Pending</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="text-xs text-text-muted block mb-1">Payment Method</label>
+                                    <select
+                                        value={feeMethod}
+                                        onChange={e => setFeeMethod(e.target.value)}
+                                        className="w-full bg-surface border border-white/10 rounded px-2.5 py-1.5 text-white text-sm"
+                                    >
+                                        <option value="upi">UPI</option>
+                                        <option value="cash">Cash</option>
+                                        <option value="card">Card</option>
+                                        <option value="bank_transfer">Bank Transfer</option>
+                                        <option value="other">Other</option>
+                                    </select>
+                                </div>
                             </div>
-                            <Button type="submit" size="sm">Mark Paid</Button>
+                            {feeStatus === 'partial' && (
+                                <div>
+                                    <label className="text-xs text-text-muted block mb-1">Paid Amount (₹)</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max={Math.max(1, Number(feeAmount) - 1)}
+                                        value={feePaidAmount}
+                                        onChange={e => setFeePaidAmount(e.target.value)}
+                                        className="w-full bg-surface border border-white/10 rounded px-2.5 py-1.5 text-white text-sm"
+                                        placeholder="Enter partial amount"
+                                        required
+                                    />
+                                </div>
+                            )}
+                            <div className="flex gap-2 items-center">
+                                <input
+                                    type="text"
+                                    value={feeRemarks}
+                                    onChange={e => setFeeRemarks(e.target.value)}
+                                    className="flex-1 bg-surface border border-white/10 rounded px-2.5 py-1.5 text-white text-sm"
+                                    placeholder="Remarks (optional)"
+                                />
+                                <Button type="submit" size="sm" disabled={savingFee || !isFeeFormValid}>
+                                    {savingFee ? 'Saving...' : 'Save Fee'}
+                                </Button>
+                            </div>
                         </form>
                     </Card>
 
@@ -174,12 +270,25 @@ export default function MemberProfilePage() {
                             {[...member.fees].reverse().map((fee, idx) => (
                                 <div key={idx} className="flex justify-between items-center py-2 border-b border-white/5 last:border-0">
                                     <div>
-                                        <p className="text-white font-medium">{fee.month}</p>
+                                        <p className="text-white font-medium">
+                                            {fee.month}{' '}
+                                            {fee.paymentMethod && fee.status !== 'pending' && (
+                                                <span className="text-[11px] uppercase text-secondary ml-1">({fee.paymentMethod})</span>
+                                            )}
+                                        </p>
                                         <p className="text-xs text-text-muted">
-                                            {fee.status === 'paid' ? `Paid on ${new Date(fee.paidDate).toLocaleDateString()}` : 'Pending'}
+                                            {fee.status === 'paid' && fee.paidDate
+                                                ? `Paid on ${new Date(fee.paidDate).toLocaleDateString('en-IN')}`
+                                                : fee.status === 'partial'
+                                                ? `Partial: ₹${fee.paidAmount || 0} / ₹${fee.amount}`
+                                                : 'Pending'}
+                                            {fee.remarks ? ` • ${fee.remarks}` : ''}
                                         </p>
                                     </div>
-                                    <span className={`font-bold ${fee.status === 'paid' ? 'text-green-500' : 'text-yellow-500'}`}>
+                                    <span className={`font-bold ${
+                                        fee.status === 'paid' ? 'text-green-400' :
+                                        fee.status === 'partial' ? 'text-primary' : 'text-red-400'
+                                    }`}>
                                         ₹{fee.amount}
                                     </span>
                                 </div>
@@ -199,7 +308,9 @@ export default function MemberProfilePage() {
                             onChange={e => setMember({...member, notes: e.target.value})}
                         ></textarea>
                         <div className="mt-4 flex justify-end">
-                            <Button size="sm" onClick={handleUpdateNotes}>Save Notes</Button>
+                            <Button size="sm" onClick={handleUpdateNotes} disabled={savingNotes}>
+                                {savingNotes ? 'Saving...' : 'Save Notes'}
+                            </Button>
                         </div>
                     </Card>
                 </div>

@@ -5,6 +5,7 @@ import { User, Lock, Building2, CheckCircle, AlertCircle, Save } from 'lucide-re
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Loader from '@/components/ui/Loader';
+import PasswordStrengthMeter from '@/components/ui/PasswordStrengthMeter';
 import api from '@/lib/axios';
 import useAuthStore from '@/store/useAuthStore';
 
@@ -28,11 +29,22 @@ export default function DashboardSettingsPage() {
         associatedAcademies: []
     });
 
+    const [profileErrors, setProfileErrors] = useState({});
+
     const [passwords, setPasswords] = useState({
         currentPassword: '',
         newPassword: '',
         confirmPassword: ''
     });
+    const [pwdErrors, setPwdErrors] = useState({});
+
+    const newPwdMatch =
+        passwords.newPassword.trim().length >= 6 &&
+        passwords.confirmPassword.length > 0 &&
+        passwords.newPassword === passwords.confirmPassword;
+    const newPwdMismatch =
+        passwords.confirmPassword.length > 0 &&
+        passwords.newPassword !== passwords.confirmPassword;
 
     useEffect(() => {
         const fetchProfile = async () => {
@@ -61,8 +73,13 @@ export default function DashboardSettingsPage() {
 
     const handleProfileSubmit = async (e) => {
         e.preventDefault();
-        setSavingProfile(true);
         setMessage(null);
+        const errs = {};
+        if (!profile.name.trim()) errs.name = 'Full name is required.';
+        setProfileErrors(errs);
+        if (Object.keys(errs).length > 0) return;
+
+        setSavingProfile(true);
         try {
             const res = await api.put('/profile', {
                 name: profile.name,
@@ -89,14 +106,20 @@ export default function DashboardSettingsPage() {
         e.preventDefault();
         setMessage(null);
 
-        if (passwords.newPassword !== passwords.confirmPassword) {
-            setMessage({ type: 'error', text: 'New passwords do not match.' });
-            return;
+        const errs = {};
+        if (!passwords.currentPassword) errs.currentPassword = 'Current password is required.';
+        if (!passwords.newPassword) {
+            errs.newPassword = 'New password is required.';
+        } else if (passwords.newPassword.trim().length < 6) {
+            errs.newPassword = 'New password must be at least 6 characters.';
         }
-        if (passwords.newPassword.length < 6) {
-            setMessage({ type: 'error', text: 'New password must be at least 6 characters.' });
-            return;
+        if (!passwords.confirmPassword) {
+            errs.confirmPassword = 'Please confirm your new password.';
+        } else if (passwords.newPassword !== passwords.confirmPassword) {
+            errs.confirmPassword = 'Passwords do not match.';
         }
+        setPwdErrors(errs);
+        if (Object.keys(errs).length > 0) return;
 
         setSavingPassword(true);
         try {
@@ -169,17 +192,26 @@ export default function DashboardSettingsPage() {
                     <User size={18} className="text-primary" />
                     <h2 className="text-lg font-semibold text-white">Profile Details</h2>
                 </div>
-                <form onSubmit={handleProfileSubmit} className="space-y-4">
+                <form onSubmit={handleProfileSubmit} className="space-y-4" noValidate>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label className="block text-sm font-medium text-text-muted mb-1">Full Name</label>
                             <input
                                 type="text"
                                 value={profile.name}
-                                onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                                className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50"
-                                required
+                                onChange={(e) => {
+                                    setProfile({ ...profile, name: e.target.value });
+                                    if (profileErrors.name) setProfileErrors((prev) => ({ ...prev, name: '' }));
+                                }}
+                                className={`w-full bg-background border rounded-lg px-3.5 py-2 text-white focus:outline-none ${
+                                    profileErrors.name
+                                        ? 'border-red-500 focus:border-red-500'
+                                        : 'border-white/10 focus:border-primary/50'
+                                }`}
                             />
+                            {profileErrors.name && (
+                                <p className="mt-1 text-xs text-red-400">{profileErrors.name}</p>
+                            )}
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-text-muted mb-1">Email</label>
@@ -260,16 +292,23 @@ export default function DashboardSettingsPage() {
                     <Lock size={18} className="text-primary" />
                     <h2 className="text-lg font-semibold text-white">Change Password</h2>
                 </div>
-                <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                <form onSubmit={handlePasswordSubmit} className="space-y-4" noValidate>
                     <div>
                         <label className="block text-sm font-medium text-text-muted mb-1">Current Password</label>
                         <input
                             type="password"
                             value={passwords.currentPassword}
-                            onChange={(e) => setPasswords({ ...passwords, currentPassword: e.target.value })}
-                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50"
-                            required
+                            onChange={(e) => {
+                                setPasswords({ ...passwords, currentPassword: e.target.value });
+                                if (pwdErrors.currentPassword) setPwdErrors((p) => ({ ...p, currentPassword: '' }));
+                            }}
+                            className={`w-full bg-background border rounded-lg px-3.5 py-2 text-white focus:outline-none ${
+                                pwdErrors.currentPassword ? 'border-red-500 border-b-2' : 'border-white/10 focus:border-primary/50'
+                            }`}
                         />
+                        {pwdErrors.currentPassword && (
+                            <p className="mt-1 text-xs text-red-400">{pwdErrors.currentPassword}</p>
+                        )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
@@ -277,22 +316,47 @@ export default function DashboardSettingsPage() {
                             <input
                                 type="password"
                                 value={passwords.newPassword}
-                                onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })}
-                                className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50"
-                                required
-                                minLength={6}
+                                onChange={(e) => {
+                                    setPasswords({ ...passwords, newPassword: e.target.value });
+                                    if (pwdErrors.newPassword) setPwdErrors((p) => ({ ...p, newPassword: '' }));
+                                }}
+                                className={`w-full bg-background border rounded-lg px-3.5 py-2 text-white focus:outline-none ${
+                                    pwdErrors.newPassword
+                                        ? 'border-red-500 border-b-2'
+                                        : passwords.newPassword.trim().length >= 8
+                                        ? 'border-white/10 border-b-2 border-b-green-500'
+                                        : 'border-white/10 focus:border-primary/50'
+                                }`}
                             />
+                            {pwdErrors.newPassword && (
+                                <p className="mt-1 text-xs text-red-400">{pwdErrors.newPassword}</p>
+                            )}
+                            <PasswordStrengthMeter password={passwords.newPassword} />
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-text-muted mb-1">Confirm New Password</label>
                             <input
                                 type="password"
                                 value={passwords.confirmPassword}
-                                onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })}
-                                className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50"
-                                required
-                                minLength={6}
+                                onChange={(e) => {
+                                    setPasswords({ ...passwords, confirmPassword: e.target.value });
+                                    if (pwdErrors.confirmPassword) setPwdErrors((p) => ({ ...p, confirmPassword: '' }));
+                                }}
+                                className={`w-full bg-background border rounded-lg px-3.5 py-2 text-white focus:outline-none ${
+                                    pwdErrors.confirmPassword || newPwdMismatch
+                                        ? 'border-red-500 border-b-2'
+                                        : newPwdMatch
+                                        ? 'border-white/10 border-b-2 border-b-green-500'
+                                        : 'border-white/10 focus:border-primary/50'
+                                }`}
                             />
+                            {pwdErrors.confirmPassword || newPwdMismatch ? (
+                                <p className="mt-1 text-xs text-red-400">
+                                    {pwdErrors.confirmPassword || 'Passwords do not match.'}
+                                </p>
+                            ) : newPwdMatch ? (
+                                <p className="mt-1 text-xs text-green-400 font-medium">Passwords match ✓</p>
+                            ) : null}
                         </div>
                     </div>
                     <div className="flex justify-end pt-2">

@@ -141,10 +141,16 @@ export default function PlayerExploreTournamentsPage() {
                                                 Registered ✓
                                             </Button>
                                         </Link>
-                                    ) : t.status !== 'Completed' ? (
+                                    ) : t.status === 'Draft' ? (
                                         <Link href={`/dashboard/tournaments/${t._id}/register`} className="flex-1">
                                             <Button size="sm" className="w-full justify-center">
                                                 Register
+                                            </Button>
+                                        </Link>
+                                    ) : t.status === 'Active' ? (
+                                        <Link href={`/dashboard/player/${t._id}`} className="flex-1">
+                                            <Button size="sm" className="w-full justify-center">
+                                                Live Matches
                                             </Button>
                                         </Link>
                                     ) : (

@@ -19,8 +19,9 @@ import {
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useMemberStore from '@/store/useMemberStore';
+import useBatchStore from '@/store/useBatchStore';
 import useAttendanceStore from '@/store/useAttendanceStore';
-import { BATCH_OPTIONS, getBatchLabel, matchesBatch } from '@/lib/batches';
+import { mergeBatchOptions, getBatchLabel, matchesBatch } from '@/lib/batches';
 
 function formatLocalDate(d) {
     const y = d.getFullYear();
@@ -51,6 +52,7 @@ function getMemberJoinDateStr(member) {
 
 export default function AttendancePage() {
     const { members, fetchMembers } = useMemberStore();
+    const { customBatches, fetchBatches } = useBatchStore();
     const { fetchDailyAttendance, saveDailyAttendance } = useAttendanceStore();
     const todayStr = getLocalTodayStr();
 
@@ -66,7 +68,10 @@ export default function AttendancePage() {
 
     useEffect(() => {
         fetchMembers();
-    }, [fetchMembers]);
+        fetchBatches();
+    }, [fetchMembers, fetchBatches]);
+
+    const batchOptions = useMemo(() => mergeBatchOptions(customBatches, members), [customBatches, members]);
 
     useEffect(() => {
         const load = async () => {
@@ -138,7 +143,14 @@ export default function AttendancePage() {
         setFeedback(null);
     };
 
+    const canSaveAttendance =
+        Boolean(date) &&
+        eligibleMembers.length > 0 &&
+        hasUnsavedChanges &&
+        Object.keys(attendanceRecords).length > 0;
+
     const handleSave = async () => {
+        if (!canSaveAttendance || saving) return;
         setSaving(true);
         setFeedback(null);
         try {
@@ -191,7 +203,8 @@ export default function AttendancePage() {
                     <Button
                         size="sm"
                         onClick={handleSave}
-                        disabled={loading || saving || eligibleMembers.length === 0}
+                        disabled={loading || saving || !canSaveAttendance}
+                        title={!canSaveAttendance ? 'Select a date and mark at least one student to save attendance' : ''}
                         className="flex-1 sm:flex-initial justify-center flex items-center gap-1.5"
                     >
                         <Save size={15} />
@@ -253,14 +266,15 @@ export default function AttendancePage() {
                         )}
                     </div>
 
-                    {/* 4-Batch Selector Pills */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-background border border-white/10 w-full lg:w-auto">
-                        {BATCH_OPTIONS.map((b) => (
+                    {/* Batch Selector Pills */}
+                    <div className="flex flex-wrap gap-1.5 p-1 rounded-xl bg-background border border-white/10 w-full lg:w-auto">
+                        {batchOptions.map((b) => (
                             <button
                                 key={b.value}
                                 type="button"
                                 onClick={() => setBatch(b.value)}
-                                className={`px-3 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap ${
+                                title={b.label}
+                                className={`px-3 py-2 rounded-lg text-xs font-medium transition-all whitespace-nowrap cursor-pointer ${
                                     batch === b.value
                                         ? 'bg-primary text-[#171717] font-semibold shadow'
                                         : 'text-text-muted hover:text-white'
@@ -438,7 +452,7 @@ export default function AttendancePage() {
                 <div className="fixed bottom-4 left-4 right-4 sm:hidden z-40">
                     <Button
                         onClick={handleSave}
-                        disabled={saving}
+                        disabled={saving || !canSaveAttendance}
                         className="w-full py-3 shadow-2xl shadow-primary/30 justify-center flex items-center gap-2"
                     >
                         <Save size={16} />

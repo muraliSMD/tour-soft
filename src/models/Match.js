@@ -60,7 +60,28 @@ const matchSchema = mongoose.Schema({
         team: { type: String, enum: ['team1', 'team2'] },
         score: { type: Number },
         timestamp: { type: Date, default: Date.now }
-    }]
+    }],
+    startedAt: {
+        type: Date,
+        default: null
+    },
+    endedAt: {
+        type: Date,
+        default: null
+    },
+    elapsedSeconds: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
+    timerRunning: {
+        type: Boolean,
+        default: false
+    },
+    timerStartedAt: {
+        type: Date,
+        default: null
+    }
 }, {
     timestamps: true
 });
@@ -69,9 +90,9 @@ matchSchema.index({ tenantId: 1, tournament: 1 });
 matchSchema.index({ tenantId: 1, referee: 1 });
 
 // Force recompilation to ensure schema updates are picked up in dev
-if (mongoose.models.Match) {
+if (process.env.NODE_ENV === 'development' && mongoose.models.Match) {
     delete mongoose.models.Match;
 }
 
-const Match = mongoose.model('Match', matchSchema);
+const Match = mongoose.models.Match || mongoose.model('Match', matchSchema);
 module.exports = Match;

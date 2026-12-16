@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import useMatchStore from '@/store/useMatchStore';
 import Card from '@/components/ui/Card';
 import Link from 'next/link';
@@ -10,17 +10,15 @@ import { useParams } from 'next/navigation';
 export default function RefereeTournamentMatchesPage() {
     const { id } = useParams(); // Tournament ID
     const { matches, fetchAssignedMatches, isLoading } = useMatchStore();
-    const [filteredMatches, setFilteredMatches] = useState([]);
 
     useEffect(() => {
         // If matches not loaded or we want to ensure freshness
         fetchAssignedMatches();
     }, [fetchAssignedMatches]);
 
-    useEffect(() => {
-        if (matches && id) {
-            setFilteredMatches(matches.filter(m => m.tournament && m.tournament._id === id));
-        }
+    const filteredMatches = useMemo(() => {
+        if (!matches || !id) return [];
+        return matches.filter(m => m.tournament && m.tournament._id === id);
     }, [matches, id]);
 
     if (isLoading) return <div className="text-white">Loading matches...</div>;
@@ -49,11 +47,11 @@ export default function RefereeTournamentMatchesPage() {
                         <Card key={match._id} className="p-4 flex flex-col md:flex-row justify-between items-center gap-4">
                             <div className="flex-1">
                                 <div className="flex items-center gap-4 text-white text-lg font-bold">
-                                    <span className={match.winner === match.team1?._id ? 'text-green-400' : ''}>
+                                    <span className={match.winner === 'team1' ? 'text-green-400' : ''}>
                                         {match.team1?.name || 'TBD'}
                                     </span>
                                     <span className="text-text-muted text-sm px-2">VS</span>
-                                    <span className={match.winner === match.team2?._id ? 'text-green-400' : ''}>
+                                    <span className={match.winner === 'team2' ? 'text-green-400' : ''}>
                                         {match.team2?.name || 'TBD'}
                                     </span>
                                 </div>

@@ -55,10 +55,11 @@ export default function BadmintonNewsPage() {
             });
             const data = await res.json();
             if (!res.ok) {
-                throw new Error(data.error || 'Unable to load live badminton news.');
+                throw new Error(data.message || data.error || 'Unable to load live badminton news.');
             }
-            setArticles(Array.isArray(data.articles) ? data.articles : []);
-            setFetchedAt(data.fetchedAt || new Date().toISOString());
+            const list = Array.isArray(data.data) ? data.data : (Array.isArray(data.articles) ? data.articles : []);
+            setArticles(list);
+            setFetchedAt(data.updatedAt || data.fetchedAt || new Date().toISOString());
         } catch (err) {
             setError(err.message || 'Could not reach the live news feed.');
             setArticles([]);

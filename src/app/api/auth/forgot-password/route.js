@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { sendPasswordResetEmail } from '@/lib/mailer';
 
 // POST /api/auth/forgot-password - Request a short-lived password reset token
 export async function POST(req) {
@@ -12,13 +13,14 @@ export async function POST(req) {
         if (rateLimited) return rateLimited;
 
         await connectDB();
-        const { email } = await req.json();
+        const body = await req.json();
+        const { email } = body || {};
 
-        if (!email) {
+        if (!email || typeof email !== 'string' || !email.trim()) {
             return NextResponse.json({ message: 'Email is required' }, { status: 400 });
         }
 
-        const user = await User.findOne({ email: email.toLowerCase() });
+        const user = await User.findOne({ email: email.trim().toLowerCase() });
         if (!user) {
             // Return generic response to avoid account enumeration
             return NextResponse.json({
@@ -32,10 +34,27 @@ export async function POST(req) {
             { expiresIn: '15m' }
         );
 
-        // In development (no SMTP configured), return the token so the reset flow can be completed in-app
+        let delivery = { sent: false };
+        try {
+            delivery = await sendPasswordResetEmail({
+                to: user.email,
+                name: user.name,
+                resetToken
+            });
+        } catch (mailErr) {
+            console.error('Failed to send password reset email:', mailErr);
+            return NextResponse.json(
+                { message: 'Failed to send password reset email. Please try again shortly.' },
+                { status: 502 }
+            );
+        }
+
+        // Only return resetToken in dev when no email provider is configured
         return NextResponse.json({
-            message: 'Password reset token generated (valid for 15 minutes).',
-            resetToken: process.env.NODE_ENV !== 'production' ? resetToken : undefined
+            message: delivery.sent
+                ? 'Password reset token sent to your email (valid for 15 minutes).'
+                : 'Password reset token generated (valid for 15 minutes).',
+            resetToken: !delivery.sent && process.env.NODE_ENV !== 'production' ? resetToken : undefined
         });
     } catch (error) {
         console.error('Forgot password error:', error);

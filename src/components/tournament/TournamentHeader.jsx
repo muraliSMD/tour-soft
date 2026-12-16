@@ -7,6 +7,8 @@ import Button from '@/components/ui/Button';
 import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
 import useAuthStore from '@/store/useAuthStore';
 import useTournamentStore from '@/store/useTournamentStore';
+import api from '@/lib/axios';
+import { popup } from '@/store/usePopupStore';
 
 const TournamentHeader = ({ tournamentId, title, status, game, event }) => {
     const pathname = usePathname();
@@ -19,9 +21,29 @@ const TournamentHeader = ({ tournamentId, title, status, game, event }) => {
     // New Modals
     const [isResetConfirmOpen, setIsResetConfirmOpen] = React.useState(false);
     const [isCompleteConfirmOpen, setIsCompleteConfirmOpen] = React.useState(false);
+    const [isReopenConfirmOpen, setIsReopenConfirmOpen] = React.useState(false);
 
     const canManage = user?.role === 'owner' || user?.role === 'admin';
     const isReferee = user?.role === 'referee';
+    const [approvedCount, setApprovedCount] = React.useState(null);
+
+    React.useEffect(() => {
+        if (!canManage || !tournamentId || status !== 'Draft') return;
+        let cancelled = false;
+        api.get(`/tournaments/${tournamentId}/registrations`)
+            .then((res) => {
+                if (!cancelled) {
+                    const list = Array.isArray(res.data) ? res.data : [];
+                    setApprovedCount(list.filter(r => r.status === 'approved').length);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setApprovedCount(0);
+            });
+        return () => { cancelled = true; };
+    }, [canManage, tournamentId, status]);
+
+    const canStart = approvedCount !== null && approvedCount >= 2;
 
     const tabs = [
         { name: 'Overview', href: baseUrl },
@@ -46,8 +68,9 @@ const TournamentHeader = ({ tournamentId, title, status, game, event }) => {
         try {
             await startTournament(tournamentId);
             setIsConfirmOpen(false);
+            popup.success('Tournament started and brackets generated!', 'Tournament Started');
         } catch (error) {
-            alert('Failed to start tournament: ' + (error.response?.data?.message || error.message));
+            popup.error(error.response?.data?.message || error.message || 'Failed to start tournament');
         }
     };
 
@@ -57,16 +80,27 @@ const TournamentHeader = ({ tournamentId, title, status, game, event }) => {
             setIsResetConfirmOpen(false);
             window.location.reload(); // Refresh to ensure clean state view
         } catch (error) {
-             alert('Failed to reset tournament: ' + (error.response?.data?.message || error.message));
+            popup.error(error.response?.data?.message || error.message || 'Failed to reset tournament');
         }
     };
 
     const handleConfirmComplete = async () => {
         try {
-             await updateTournament(tournamentId, { status: 'Completed' });
-             setIsCompleteConfirmOpen(false);
+            await updateTournament(tournamentId, { status: 'Completed' });
+            setIsCompleteConfirmOpen(false);
+            popup.success('Tournament marked as Completed.', 'Tournament Completed');
         } catch (error) {
-              alert('Failed to complete tournament: ' + (error.response?.data?.message || error.message));
+            popup.error(error.response?.data?.message || error.message || 'Failed to complete tournament');
+        }
+    };
+
+    const handleConfirmReopen = async () => {
+        try {
+            await updateTournament(tournamentId, { status: 'Active' });
+            setIsReopenConfirmOpen(false);
+            popup.success('Tournament has been re-opened.', 'Tournament Active');
+        } catch (error) {
+            popup.error(error.response?.data?.message || error.message || 'Failed to re-open tournament');
         }
     };
 
@@ -86,7 +120,7 @@ const TournamentHeader = ({ tournamentId, title, status, game, event }) => {
                     </div>
                     <h1 className="text-xl sm:text-3xl font-bold text-white">{title}</h1>
                 </div>
-                {user?.role !== 'referee' && (
+                {canManage && (
                     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                         <Button 
                             variant="secondary" 
@@ -101,7 +135,8 @@ const TournamentHeader = ({ tournamentId, title, status, game, event }) => {
                             <Button 
                                 size="sm"
                                 onClick={() => setIsConfirmOpen(true)}
-                                disabled={isLoading}
+                                disabled={isLoading || !canStart}
+                                title={!canStart ? `Need at least 2 approved teams to start (${approvedCount ?? 0}/2 approved)` : ''}
                                 className="flex-1 sm:flex-none justify-center"
                             >
                                 {isLoading ? 'Starting...' : 'Start'}
@@ -134,7 +169,7 @@ const TournamentHeader = ({ tournamentId, title, status, game, event }) => {
                             <Button 
                                 size="sm"
                                 variant="secondary"
-                                onClick={() => setIsResetConfirmOpen(true)}
+                                onClick={() => setIsReopenConfirmOpen(true)}
                                 disabled={isLoading}
                                 className="flex-1 sm:flex-none justify-center"
                             >
@@ -190,6 +225,15 @@ const TournamentHeader = ({ tournamentId, title, status, game, event }) => {
                 title="End Tournament"
                 message="Are you sure you want to mark this tournament as Completed? You can re-open it later if needed."
                 confirmText="Mark as Done"
+            />
+
+            <DeleteConfirmationModal
+                isOpen={isReopenConfirmOpen}
+                onClose={() => setIsReopenConfirmOpen(false)}
+                onConfirm={handleConfirmReopen}
+                title="Re-Open Tournament"
+                message="Are you sure you want to re-open this tournament? Existing matches and scores will be preserved and status will return to Active."
+                confirmText="Re-Open Tournament"
             />
         </div>
     );

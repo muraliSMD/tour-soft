@@ -46,6 +46,11 @@ const tournamentSchema = mongoose.Schema({
     maxParticipants: {
         type: Number,
         default: 16
+    },
+    entryFee: {
+        type: Number,
+        default: 0,
+        min: 0
     }
 }, {
     timestamps: true
@@ -56,7 +61,7 @@ tournamentSchema.index({ tenantId: 1, createdAt: -1 });
 
 // Force re-compilation of the model to ensure new fields (startDate, endDate) are picked up
 // This fixes the issue where Next.js caches the old schema
-if (mongoose.models.Tournament) {
+if (process.env.NODE_ENV === 'development' && mongoose.models.Tournament) {
     delete mongoose.models.Tournament;
 }
 

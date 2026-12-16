@@ -12,8 +12,8 @@ const attendanceSchema = mongoose.Schema({
     },
     batch: {
         type: String,
-        enum: ['morning', 'evening_1', 'evening_2', 'special_training', 'evening'],
-        required: true
+        required: true,
+        trim: true
     },
     records: [{
         member: {

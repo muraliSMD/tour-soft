@@ -86,10 +86,6 @@ export async function POST(request) {
 
     const reqBody = await request.json();
 
-    // Add user as owner and always generate a fresh tenantId server-side
-    reqBody.owner = user.id;
-    reqBody.tenantId = generateTenantId();
-
     // Generate or validate custom slug
     const rawSlug = reqBody.slug ? toSlug(reqBody.slug) : toSlug(reqBody.name || '');
     if (!rawSlug) {
@@ -98,9 +94,36 @@ export async function POST(request) {
     if (RESERVED_SLUGS.has(rawSlug)) {
         return NextResponse.json({ success: false, error: `The slug "${rawSlug}" is reserved. Please choose another slug.` }, { status: 400 });
     }
-    reqBody.slug = rawSlug;
 
-    const academy = await Academy.create(reqBody);
+    // Explicit allowlist prevents mass assignment of isVerified/subscription and strips blank optional fields
+    const allowedFields = [
+        'name',
+        'description',
+        'logo',
+        'bannerImage',
+        'gallery',
+        'contactEmail',
+        'contactPhone',
+        'website',
+        'location',
+        'socialLinks',
+        'sports'
+    ];
+    const safePayload = {
+        owner: user.id,
+        tenantId: generateTenantId(),
+        slug: rawSlug
+    };
+    for (const field of allowedFields) {
+        if (reqBody[field] !== undefined) {
+            if ((field === 'website' || field === 'contactEmail') && String(reqBody[field]).trim() === '') {
+                continue;
+            }
+            safePayload[field] = reqBody[field];
+        }
+    }
+
+    const academy = await Academy.create(safePayload);
 
     // Update user to be owner of this academy
     await User.findByIdAndUpdate(user.id, {

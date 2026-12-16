@@ -3,8 +3,11 @@ import connectDB from '@/lib/db';
 import User from '@/models/User';
 import Academy from '@/models/Academy';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
+import { hashOtp } from '@/lib/mailer';
 
 // GET /api/users - Get users scoped to active tenant
 export async function GET(req) {
@@ -20,9 +23,14 @@ export async function GET(req) {
 
         let query = {};
         if (user.role !== 'owner') {
-            query.role = { $ne: 'owner' };
-        }
-        if (roleFilter) {
+            if (roleFilter && roleFilter !== 'owner') {
+                query.role = roleFilter;
+            } else if (roleFilter === 'owner') {
+                return NextResponse.json([]);
+            } else {
+                query.role = { $ne: 'owner' };
+            }
+        } else if (roleFilter) {
             query.role = roleFilter;
         }
         if (createdByFilter) {
@@ -70,9 +78,21 @@ export async function POST(req) {
             pincode,
             city,
             state,
-            country
+            country,
+            otp,
+            otpToken
         } = body;
-        const normalizedEmail = email?.toLowerCase();
+        if (!name || typeof name !== 'string' || !name.trim()) {
+            return NextResponse.json({ message: 'Name is required' }, { status: 400 });
+        }
+        if (!email || typeof email !== 'string' || !email.trim()) {
+            return NextResponse.json({ message: 'Email is required' }, { status: 400 });
+        }
+        if (!password || typeof password !== 'string' || password.length < 6) {
+            return NextResponse.json({ message: 'Password must be at least 6 characters' }, { status: 400 });
+        }
+
+        const normalizedEmail = email.trim().toLowerCase();
 
         const userExists = await User.findOne({ email: normalizedEmail });
         if (userExists) {
@@ -80,8 +100,40 @@ export async function POST(req) {
         }
 
         const requestedRole = role || 'player';
-        if (user.role !== 'owner' && requestedRole === 'owner') {
-            return NextResponse.json({ message: 'Not authorized to create owner accounts' }, { status: 403 });
+        if (user.role !== 'owner' && (requestedRole === 'owner' || requestedRole === 'admin')) {
+            return NextResponse.json({ message: 'Not authorized to create owner or admin accounts' }, { status: 403 });
+        }
+
+        // Require stateless verified 6-digit Email OTP when creating an Admin account (zero pre-OTP DB writes)
+        if (requestedRole === 'admin') {
+            const cleanOtp = typeof otp === 'string' ? otp.trim() : '';
+            const cleanToken = typeof otpToken === 'string' ? otpToken.trim() : '';
+            if (!/^\d{6}$/.test(cleanOtp) || !cleanToken) {
+                return NextResponse.json(
+                    { message: 'Please send and enter a valid 6-digit Email OTP to create an Admin account.' },
+                    { status: 400 }
+                );
+            }
+            let decoded;
+            try {
+                decoded = jwt.verify(cleanToken, process.env.JWT_SECRET);
+            } catch {
+                return NextResponse.json(
+                    { message: 'OTP has expired. Please send a new 6-digit OTP.' },
+                    { status: 400 }
+                );
+            }
+            if (decoded?.purpose !== 'admin-create' || decoded.email !== normalizedEmail) {
+                return NextResponse.json(
+                    { message: 'OTP does not match this email address. Please send a new OTP.' },
+                    { status: 400 }
+                );
+            }
+            const actualBuf = Buffer.from(hashOtp(cleanOtp), 'utf8');
+            const expectedBuf = Buffer.from(String(decoded.otpHash || ''), 'utf8');
+            if (actualBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(actualBuf, expectedBuf)) {
+                return NextResponse.json({ message: 'Invalid 6-digit OTP code.' }, { status: 400 });
+            }
         }
 
         const salt = await bcrypt.genSalt(10);
@@ -139,7 +191,13 @@ export async function POST(req) {
 
     } catch (error) {
         console.error('Error creating user:', error);
-        const status = error instanceof TenantError ? error.status : 500;
-        return NextResponse.json({ message: error.message || 'Server error' }, { status });
+        const status = error instanceof TenantError
+            ? error.status
+            : error.message?.includes('Not authorized as an admin')
+                ? 403
+                : error.message?.includes('Not authorized')
+                    ? 401
+                    : 500;
+        return NextResponse.json({ message: status === 500 ? 'Server error' : error.message }, { status });
     }
 }
