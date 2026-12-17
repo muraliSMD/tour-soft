@@ -20,6 +20,7 @@ const PATH_LABELS = {
     registrations: 'Registrations',
     participants: 'Participants',
     brackets: 'Brackets',
+    'knockout-draw': 'Knockout Draw',
     matches: 'Matches',
     score: 'Score Match',
     login: 'Login',

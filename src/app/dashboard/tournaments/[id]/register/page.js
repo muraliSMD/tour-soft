@@ -90,6 +90,24 @@ export default function TournamentRegisterPage() {
         });
     }, [directoryPlayers, user]);
 
+    const myRankingPoints = useMemo(() => {
+        const myEmail = (user?.email || '').toLowerCase();
+        const me = directoryPlayers.find(
+            (p) => (myEmail && p.email?.toLowerCase() === myEmail) || (user?._id && p.user === user._id)
+        );
+        return me?.rankingPoints || 0;
+    }, [directoryPlayers, user]);
+
+    const matchedPartnerPoints = useMemo(() => {
+        const pEmail = formData.partnerEmail.trim().toLowerCase();
+        const pName = formData.partnerName.trim().toLowerCase();
+        if (!pEmail && !pName) return 0;
+        const found = directoryPlayers.find(
+            (p) => (pEmail && p.email?.toLowerCase() === pEmail) || (pName && p.name?.trim().toLowerCase() === pName)
+        );
+        return found?.rankingPoints || 0;
+    }, [directoryPlayers, formData.partnerEmail, formData.partnerName]);
+
     const handleSelectRegisteredPartner = (playerId) => {
         if (!playerId) return;
         const picked = selectablePartners.find((p) => p._id === playerId);
@@ -372,12 +390,22 @@ export default function TournamentRegisterPage() {
                                     <option value="">-- Choose a registered player or type below --</option>
                                     {selectablePartners.map((p) => (
                                         <option key={p._id} value={p._id}>
-                                            {p.name}{p.email ? ` (${p.email})` : ''}
+                                            {p.name}{p.email ? ` (${p.email})` : ''} — {p.rank ? `#${p.rank} · ` : ''}{(p.rankingPoints || 0).toLocaleString()} pts
                                         </option>
                                     ))}
                                 </select>
                             </div>
                         )}
+
+                        <div className="p-3 rounded-lg bg-primary/10 border border-primary/25 text-xs flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-text-muted">
+                                Event Seeding Points: <strong className="text-white">{myRankingPoints.toLocaleString()}</strong> (You) +{' '}
+                                <strong className="text-white">{matchedPartnerPoints.toLocaleString()}</strong> (Partner)
+                            </span>
+                            <span className="font-mono font-extrabold text-primary">
+                                Combined Pair Total: {(myRankingPoints + matchedPartnerPoints).toLocaleString()} pts
+                            </span>
+                        </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div>

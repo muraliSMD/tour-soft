@@ -4,6 +4,7 @@ import PlayerProfile from '@/models/PlayerProfile';
 import Academy from '@/models/Academy';
 import { protect } from '@/lib/auth';
 import { computePlayerMatchStats } from '@/lib/playerMatchStats';
+import { computeGlobalPlayerRankings } from '@/lib/playerRanking';
 
 async function getOrCreateMyProfile(user) {
     let profile = await PlayerProfile.findOne({
@@ -38,14 +39,24 @@ export async function GET(req) {
 
         const profile = await getOrCreateMyProfile(user);
 
-        // Compute live match history, stats & partner attribution (Singles, Doubles, Mixed, Jumbled)
-        const { recentMatches, stats } = await computePlayerMatchStats(profile, user._id);
+        // Compute live match history, stats, partner attribution & global ranking points
+        const [{ recentMatches, stats }, globalRankings] = await Promise.all([
+            computePlayerMatchStats(profile, user._id),
+            computeGlobalPlayerRankings()
+        ]);
+        const ranking = globalRankings.statsByProfileId.get(String(profile._id));
 
         return NextResponse.json({
             profile: {
                 ...profile.toObject(),
-                ...stats
+                ...stats,
+                rank: ranking?.rank || null,
+                rankingPoints: ranking?.rankingPoints || 0,
+                championships: ranking?.championships || 0,
+                runnerUps: ranking?.runnerUps || 0,
+                semifinals: ranking?.semifinals || 0
             },
+            pointsHistory: ranking?.pointsHistory || [],
             recentMatches
         });
     } catch (error) {

@@ -119,6 +119,7 @@ export async function computePlayerMatchStats(profile, userId = null) {
     const matches = tournamentIds.length > 0 && teamNameRegexes.length > 0
         ? await Match.find({
             tournament: { $in: tournamentIds },
+            isBye: { $ne: true },
             $or: [
                 { 'team1.name': { $in: teamNameRegexes } },
                 { 'team2.name': { $in: teamNameRegexes } }
@@ -134,7 +135,15 @@ export async function computePlayerMatchStats(profile, userId = null) {
     let won = 0;
     let lost = 0;
 
-    const recentMatches = matches.map((m) => {
+    // Strictly exclude BYE matches from player statistics & W/L history
+    const nonByeMatches = matches.filter((m) => {
+        if (m.isBye) return false;
+        const t1 = (m.team1?.name || '').trim().toUpperCase();
+        const t2 = (m.team2?.name || '').trim().toUpperCase();
+        return t1 !== 'BYE' && t2 !== 'BYE';
+    });
+
+    const recentMatches = nonByeMatches.map((m) => {
         const tId = m.tournament?._id ? String(m.tournament._id) : '';
         const t1Norm = (m.team1?.name || '').trim().toLowerCase();
         const t2Norm = (m.team2?.name || '').trim().toLowerCase();

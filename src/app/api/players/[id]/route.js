@@ -5,6 +5,7 @@ import PlayerProfile from '@/models/PlayerProfile';
 import '@/models/Academy';
 import { protect } from '@/lib/auth';
 import { computePlayerMatchStats } from '@/lib/playerMatchStats';
+import { computeGlobalPlayerRankings } from '@/lib/playerRanking';
 
 // GET /api/players/[id] - View any player's public profile & match stats
 export async function GET(req, { params }) {
@@ -25,13 +26,23 @@ export async function GET(req, { params }) {
             return NextResponse.json({ message: 'Player profile not found' }, { status: 404 });
         }
 
-        const { registrations, recentMatches, stats } = await computePlayerMatchStats(profile);
+        const [{ registrations, recentMatches, stats }, globalRankings] = await Promise.all([
+            computePlayerMatchStats(profile),
+            computeGlobalPlayerRankings()
+        ]);
+        const ranking = globalRankings.statsByProfileId.get(String(profile._id));
 
         return NextResponse.json({
             profile: {
                 ...profile,
-                ...stats
+                ...stats,
+                rank: ranking?.rank || null,
+                rankingPoints: ranking?.rankingPoints || 0,
+                championships: ranking?.championships || 0,
+                runnerUps: ranking?.runnerUps || 0,
+                semifinals: ranking?.semifinals || 0
             },
+            pointsHistory: ranking?.pointsHistory || [],
             tournaments: registrations,
             recentMatches
         });

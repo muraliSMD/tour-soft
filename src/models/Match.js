@@ -56,6 +56,18 @@ const matchSchema = mongoose.Schema({
         enum: ['team1', 'team2', null],
         default: null
     },
+    isBye: {
+        type: Boolean,
+        default: false
+    },
+    drawCategory: {
+        type: String,
+        default: null
+    },
+    drawPosition: {
+        type: Number,
+        default: null
+    },
     scoreHistory: [{
         team: { type: String, enum: ['team1', 'team2'] },
         score: { type: Number },

@@ -50,8 +50,9 @@ const TournamentHeader = ({ tournamentId, title, status, game, event }) => {
         { name: 'Matches', href: `${baseUrl}/matches` },
         // Referees only see Overview and Matches
         ...(!isReferee ? [
-             { name: 'Profile', href: `${baseUrl}/profile` }, // Add Profile back if needed, or remove
+             { name: 'Profile', href: `${baseUrl}/profile` },
              { name: 'Teams', href: `${baseUrl}/registrations` },
+             { name: 'Knockout Draw', href: `${baseUrl}/knockout-draw` },
              { name: 'Brackets', href: `${baseUrl}/brackets` },
              { name: 'Settings', href: `${baseUrl}/settings` }
         ] : [])

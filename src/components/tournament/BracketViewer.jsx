@@ -5,31 +5,46 @@ import Link from 'next/link';
 import { Trophy } from 'lucide-react';
 
 const MatchNode = ({ match, interactive = false }) => {
-    const statusBadge =
-        match.status === 'completed'
+    const isBye = Boolean(
+        match.isBye ||
+        match.team1?.name?.toUpperCase() === 'BYE' ||
+        match.team2?.name?.toUpperCase() === 'BYE'
+    );
+
+    const statusBadge = isBye
+        ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+        : match.status === 'completed'
             ? 'bg-green-500/15 text-green-400'
             : match.status === 'in-progress'
                 ? 'bg-blue-500/15 text-blue-400 animate-pulse'
                 : 'bg-white/5 text-text-muted';
 
     const content = (
-        <div className={`w-64 sm:w-72 bg-surface border border-white/10 rounded-lg overflow-hidden flex flex-col shadow-lg relative z-10 transition-all ${interactive ? 'hover:border-primary/50 hover:shadow-primary/10 cursor-pointer' : ''}`}>
+        <div className={`w-64 sm:w-72 bg-surface border rounded-lg overflow-hidden flex flex-col shadow-lg relative z-10 transition-all ${
+            isBye ? 'border-amber-500/30' : 'border-white/10'
+        } ${interactive && !isBye ? 'hover:border-primary/50 hover:shadow-primary/10 cursor-pointer' : ''}`}>
             <div className="flex justify-between items-center px-3 py-1.5 bg-white/5 border-b border-white/5">
                 <span className="text-xs text-text-muted font-medium">
                     Match #{match.matchNumber}{match.group ? ` · ${match.group}` : ''}
                 </span>
                 <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${statusBadge}`}>
-                    {match.status === 'in-progress' ? 'LIVE' : match.status}
+                    {isBye ? 'BYE' : match.status === 'in-progress' ? 'LIVE' : match.status}
                 </span>
             </div>
 
             {/* Team 1 */}
             <div className={`flex justify-between items-center px-4 py-2.5 transition-colors ${match.winner === 'team1' ? 'bg-green-500/10' : match.winner === 'team2' ? 'bg-red-500/5' : ''}`}>
-                <span className={`text-sm font-medium truncate pr-2 ${match.winner === 'team1' ? 'text-green-400 font-semibold' : 'text-white'}`}>
+                <span className={`text-sm font-medium truncate pr-2 ${
+                    match.team1?.name?.toUpperCase() === 'BYE'
+                        ? 'text-amber-400 italic font-semibold'
+                        : match.winner === 'team1'
+                            ? 'text-green-400 font-semibold'
+                            : 'text-white'
+                }`}>
                     {match.team1?.name}
                 </span>
                 <span className={`font-mono text-sm font-bold ${match.winner === 'team1' ? 'text-green-400' : 'text-white'}`}>
-                    {match.team1?.score ?? 0}
+                    {isBye ? (match.winner === 'team1' ? 'ADV' : '—') : (match.team1?.score ?? 0)}
                 </span>
             </div>
 
@@ -37,17 +52,23 @@ const MatchNode = ({ match, interactive = false }) => {
 
             {/* Team 2 */}
             <div className={`flex justify-between items-center px-4 py-2.5 transition-colors ${match.winner === 'team2' ? 'bg-green-500/10' : match.winner === 'team1' ? 'bg-red-500/5' : ''}`}>
-                <span className={`text-sm font-medium truncate pr-2 ${match.winner === 'team2' ? 'text-green-400 font-semibold' : 'text-white'}`}>
+                <span className={`text-sm font-medium truncate pr-2 ${
+                    match.team2?.name?.toUpperCase() === 'BYE'
+                        ? 'text-amber-400 italic font-semibold'
+                        : match.winner === 'team2'
+                            ? 'text-green-400 font-semibold'
+                            : 'text-white'
+                }`}>
                     {match.team2?.name}
                 </span>
                 <span className={`font-mono text-sm font-bold ${match.winner === 'team2' ? 'text-green-400' : 'text-white'}`}>
-                    {match.team2?.score ?? 0}
+                    {isBye ? (match.winner === 'team2' ? 'ADV' : '—') : (match.team2?.score ?? 0)}
                 </span>
             </div>
         </div>
     );
 
-    if (interactive && match._id) {
+    if (interactive && !isBye && match._id) {
         return <Link href={`/dashboard/matches/${match._id}/score`}>{content}</Link>;
     }
     return content;
