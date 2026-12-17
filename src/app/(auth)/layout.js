@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { ArrowLeft } from 'lucide-react';
 
 export default function AuthLayout({ children }) {
     return (
@@ -10,7 +11,7 @@ export default function AuthLayout({ children }) {
             <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-secondary/5 rounded-full blur-[120px] -z-10 opacity-30" />
 
             <div className="w-full max-w-md">
-                <div className="text-center mb-8">
+                <div className="text-center mb-6">
                     <Link href="/" className="inline-flex items-center justify-center">
                         <Image
                             src="/images/logo/play-nexa-logo.png"
@@ -21,6 +22,15 @@ export default function AuthLayout({ children }) {
                             priority
                         />
                     </Link>
+                    <div className="mt-3">
+                        <Link
+                            href="/"
+                            className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-primary transition-colors"
+                        >
+                            <ArrowLeft className="w-4 h-4" />
+                            Back to Home
+                        </Link>
+                    </div>
                 </div>
                 
                 {children}

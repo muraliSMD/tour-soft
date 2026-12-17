@@ -47,7 +47,7 @@ export async function POST(req) {
         const tenantCtx = await resolveTenantContext(req, user, { required: true });
 
         const body = await req.json();
-        const { name, email, phone, type, batch, category, joiningDate, monthlyFee, notes } = body;
+        const { name, email, phone, parentName, parentWhatsapp, type, batch, category, joiningDate, monthlyFee, notes } = body;
 
         const parsedMonthlyFee = Number(monthlyFee);
 
@@ -58,6 +58,8 @@ export async function POST(req) {
             name,
             email,
             phone,
+            parentName: parentName || '',
+            parentWhatsapp: parentWhatsapp || '',
             type,
             batch,
             category,

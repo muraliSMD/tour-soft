@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Member from '@/models/Member';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
+import { isWhatsAppCloudConfigured } from '@/lib/whatsapp';
 
 function getMonthEndDate(monthStr) {
     const [year, month] = monthStr.split('-').map(Number);
@@ -24,6 +25,8 @@ function resolveMemberFeeForMonth(member, month) {
             paymentMethod: 'cash',
             paidDate: null,
             remarks: '',
+            lastNotifiedAt: null,
+            notifyCount: 0,
             hasRecord: false
         };
     }
@@ -46,6 +49,8 @@ function resolveMemberFeeForMonth(member, month) {
         paymentMethod: record.paymentMethod || 'cash',
         paidDate: record.paidDate || null,
         remarks: record.remarks || '',
+        lastNotifiedAt: record.lastNotifiedAt || null,
+        notifyCount: Number(record.notifyCount) || 0,
         hasRecord: true
     };
 }
@@ -125,6 +130,8 @@ export async function GET(req) {
                 _id: member._id,
                 name: member.name,
                 phone: member.phone || '',
+                parentName: member.parentName || '',
+                parentWhatsapp: member.parentWhatsapp || '',
                 email: member.email || '',
                 type: member.type,
                 batch: member.batch,
@@ -138,6 +145,7 @@ export async function GET(req) {
 
         return NextResponse.json({
             month,
+            whatsappMode: isWhatsAppCloudConfigured() ? 'cloud_api' : 'wa_me',
             summary,
             records: rows
         });

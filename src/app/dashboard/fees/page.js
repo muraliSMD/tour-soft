@@ -25,7 +25,8 @@ import {
     Sparkles,
     X,
     CreditCard,
-    ExternalLink
+    ExternalLink,
+    MessageCircle
 } from 'lucide-react';
 
 const PAYMENT_METHODS = [
@@ -71,9 +72,12 @@ export default function FeesManagementPage() {
 
     const [summary, setSummary] = useState(null);
     const [records, setRecords] = useState([]);
+    const [whatsappMode, setWhatsappMode] = useState('wa_me');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [toast, setToast] = useState('');
+    const [notifyingId, setNotifyingId] = useState(null);
+    const [notifyPhoneModal, setNotifyPhoneModal] = useState(null); // { member, phone, savePhone }
 
     // Record Payment Modal state
     const [activeMember, setActiveMember] = useState(null);
@@ -103,6 +107,9 @@ export default function FeesManagementPage() {
             const res = await api.get(`/fees?month=${encodeURIComponent(selectedMonth)}`);
             setSummary(res.data.summary);
             setRecords(Array.isArray(res.data.records) ? res.data.records : []);
+            if (res.data.whatsappMode) {
+                setWhatsappMode(res.data.whatsappMode);
+            }
         } catch (err) {
             console.error('Failed to load fees:', err);
             setError(err.response?.data?.message || 'Failed to load fees data.');
@@ -124,7 +131,9 @@ export default function FeesManagementPage() {
             if (!q) return true;
             return (
                 (row.name || '').toLowerCase().includes(q) ||
-                (row.phone || '').toLowerCase().includes(q)
+                (row.phone || '').toLowerCase().includes(q) ||
+                (row.parentWhatsapp || '').toLowerCase().includes(q) ||
+                (row.parentName || '').toLowerCase().includes(q)
             );
         });
     }, [records, typeTab, statusFilter, batchFilter, searchTerm]);
@@ -172,6 +181,72 @@ export default function FeesManagementPage() {
             console.error(err);
             popup.error(err.response?.data?.message || 'Failed to mark fee as paid');
         }
+    };
+
+    const triggerWhatsAppNotify = async (row, customPhone = '', savePhone = false) => {
+        setNotifyingId(row._id);
+        try {
+            const res = await api.post('/fees/notify', {
+                memberId: row._id,
+                month,
+                ...(customPhone ? { customPhone, savePhone } : {})
+            });
+            const data = res.data;
+
+            if (data.mode === 'cloud_api' && data.sent) {
+                showToast(`WhatsApp fee reminder sent to +${data.to} for ${row.name}`);
+            } else if (data.waMeUrl) {
+                window.open(data.waMeUrl, '_blank', 'noopener,noreferrer');
+                showToast(
+                    data.mode === 'wa_me_fallback'
+                        ? `Cloud API unavailable — opened WhatsApp Web for ${row.name}`
+                        : `Opened WhatsApp reminder for ${row.name}`
+                );
+            }
+
+            setNotifyPhoneModal(null);
+            await loadFees(month);
+        } catch (err) {
+            console.error('Failed to send WhatsApp notification:', err);
+            const code = err.response?.data?.code;
+            if (code === 'NO_PHONE' || code === 'INVALID_PHONE') {
+                setNotifyPhoneModal({
+                    member: row,
+                    phone: customPhone || row.parentWhatsapp || row.phone || '',
+                    savePhone: true
+                });
+                if (code === 'INVALID_PHONE') {
+                    popup.warning(err.response?.data?.message || 'Invalid phone number', 'Invalid WhatsApp Number');
+                }
+            } else {
+                popup.error(err.response?.data?.message || 'Failed to send WhatsApp reminder');
+            }
+        } finally {
+            setNotifyingId(null);
+        }
+    };
+
+    const handleNotifyClick = (row) => {
+        const hasNumber = Boolean((row.parentWhatsapp || row.phone || '').trim());
+        if (!hasNumber) {
+            setNotifyPhoneModal({
+                member: row,
+                phone: '',
+                savePhone: true
+            });
+            return;
+        }
+        triggerWhatsAppNotify(row);
+    };
+
+    const handleNotifyModalSubmit = async (e) => {
+        e.preventDefault();
+        if (!notifyPhoneModal?.member || !notifyPhoneModal.phone.trim()) return;
+        await triggerWhatsAppNotify(
+            notifyPhoneModal.member,
+            notifyPhoneModal.phone.trim(),
+            notifyPhoneModal.savePhone
+        );
     };
 
     const handleSavePayment = async (e) => {
@@ -527,7 +602,11 @@ export default function FeesManagementPage() {
                                             <tr key={row._id} className="hover:bg-white/[0.02] transition-colors">
                                                 <td className="py-3.5 px-4">
                                                     <div className="font-semibold text-white">{row.name}</div>
-                                                    <div className="text-xs text-text-muted">{row.phone || 'No phone'}</div>
+                                                    <div className="text-xs text-text-muted">
+                                                        {row.parentWhatsapp
+                                                            ? `WA: ${row.parentWhatsapp}${row.parentName ? ` (${row.parentName})` : ''}`
+                                                            : row.phone || 'No phone'}
+                                                    </div>
                                                 </td>
                                                 <td className="py-3.5 px-4">
                                                     <span
@@ -574,9 +653,30 @@ export default function FeesManagementPage() {
                                                     >
                                                         {row.fee.status}
                                                     </span>
+                                                    {!isPaid && row.fee.lastNotifiedAt && (
+                                                        <div className="text-[11px] text-emerald-400/90 mt-1">
+                                                            Notified {new Date(row.fee.lastNotifiedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td className="py-3.5 px-4">
                                                     <div className="flex items-center justify-end gap-2">
+                                                        {!isPaid && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleNotifyClick(row)}
+                                                                disabled={notifyingId === row._id}
+                                                                title={
+                                                                    whatsappMode === 'cloud_api'
+                                                                        ? `Send WhatsApp fee reminder to ${row.parentWhatsapp || row.phone || 'parent'}`
+                                                                        : `Open WhatsApp fee reminder for ${row.parentWhatsapp || row.phone || 'parent'}`
+                                                                }
+                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-emerald-500/25 disabled:opacity-50 transition-colors cursor-pointer"
+                                                            >
+                                                                <MessageCircle className="w-3.5 h-3.5" />
+                                                                {notifyingId === row._id ? 'Sending...' : 'Notify'}
+                                                            </button>
+                                                        )}
                                                         {!isPaid && (
                                                             <Button
                                                                 size="sm"
@@ -653,7 +753,18 @@ export default function FeesManagementPage() {
                                         </div>
                                     </div>
 
-                                    <div className="flex gap-2">
+                                    <div className="flex flex-wrap gap-2">
+                                        {!isPaid && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleNotifyClick(row)}
+                                                disabled={notifyingId === row._id}
+                                                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-emerald-500/25 disabled:opacity-50 transition-colors cursor-pointer"
+                                            >
+                                                <MessageCircle className="w-3.5 h-3.5" />
+                                                {notifyingId === row._id ? 'Sending...' : 'Notify'}
+                                            </button>
+                                        )}
                                         {!isPaid && (
                                             <Button size="sm" className="flex-1" onClick={() => handleQuickMarkPaid(row)}>
                                                 Mark Paid
@@ -668,6 +779,11 @@ export default function FeesManagementPage() {
                                             {isPaid ? 'Edit Payment' : 'Collect / Partial'}
                                         </Button>
                                     </div>
+                                    {!isPaid && row.fee.lastNotifiedAt && (
+                                        <p className="text-[11px] text-emerald-400/90">
+                                            Last notified on {new Date(row.fee.lastNotifiedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                                        </p>
+                                    )}
                                 </Card>
                             );
                         })}
@@ -875,6 +991,86 @@ export default function FeesManagementPage() {
                                     }
                                 >
                                     {generatingDues ? 'Generating...' : 'Generate Dues'}
+                                </Button>
+                            </div>
+                        </form>
+                    </Card>
+                </div>
+            )}
+
+            {/* Missing Parent WhatsApp Number Modal */}
+            {notifyPhoneModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+                    <Card className="w-full max-w-md p-6 border-emerald-500/35">
+                        <div className="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 className="text-lg font-bold text-white">Parent WhatsApp Number</h3>
+                                <p className="text-xs text-text-muted">
+                                    {notifyPhoneModal.member.name} &bull; {formatMonthLabel(month)}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setNotifyPhoneModal(null)}
+                                className="p-1.5 text-text-muted hover:text-white rounded-lg hover:bg-white/5 cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <p className="text-xs text-gray-300 mb-4 leading-relaxed">
+                            No WhatsApp number is saved for <strong>{notifyPhoneModal.member.name}</strong> yet. Enter the parent&apos;s WhatsApp number below to send the monthly fee reminder.
+                        </p>
+
+                        <form onSubmit={handleNotifyModalSubmit} className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-medium text-text-muted mb-1">
+                                    Parent WhatsApp Number
+                                </label>
+                                <input
+                                    type="tel"
+                                    required
+                                    autoFocus
+                                    value={notifyPhoneModal.phone}
+                                    onChange={(e) =>
+                                        setNotifyPhoneModal((prev) => ({ ...prev, phone: e.target.value }))
+                                    }
+                                    placeholder="e.g. 9876543210 or +91 9876543210"
+                                    className="w-full bg-surface-highlight border border-white/10 rounded-lg px-3.5 py-2 text-white focus:border-emerald-400 focus:outline-none"
+                                />
+                            </div>
+
+                            <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={notifyPhoneModal.savePhone}
+                                    onChange={(e) =>
+                                        setNotifyPhoneModal((prev) => ({ ...prev, savePhone: e.target.checked }))
+                                    }
+                                    className="rounded border-white/20"
+                                />
+                                Save as this member&apos;s parent WhatsApp number
+                            </label>
+
+                            <div className="flex justify-end gap-2.5 pt-2">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => setNotifyPhoneModal(null)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    disabled={
+                                        !notifyPhoneModal.phone.trim() ||
+                                        notifyingId === notifyPhoneModal.member._id
+                                    }
+                                >
+                                    <MessageCircle className="w-3.5 h-3.5 mr-1.5" />
+                                    {notifyingId === notifyPhoneModal.member._id ? 'Sending...' : 'Send WhatsApp'}
                                 </Button>
                             </div>
                         </form>

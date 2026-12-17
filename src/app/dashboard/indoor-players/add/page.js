@@ -18,6 +18,8 @@ export default function AddMemberPage() {
         name: '',
         email: '',
         phone: '',
+        parentName: '',
+        parentWhatsapp: '',
         type: 'training',
         batch: 'morning',
         category: 'adult',
@@ -117,7 +119,9 @@ export default function AddMemberPage() {
                 ...formData,
                 name: formData.name.trim(),
                 email: formData.email.trim(),
-                phone: formData.phone.trim()
+                phone: formData.phone.trim(),
+                parentName: formData.parentName.trim(),
+                parentWhatsapp: formData.parentWhatsapp.trim()
             });
             await popup.success('Member added successfully!', 'Member Added');
             router.push('/dashboard/indoor-players');
@@ -187,6 +191,36 @@ export default function AddMemberPage() {
                             {fieldErrors.email && (
                                 <p className="mt-1 text-xs text-red-400">{fieldErrors.email}</p>
                             )}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">
+                                Parent / Guardian Name (Optional)
+                            </label>
+                            <input
+                                type="text"
+                                placeholder="e.g. Rajesh Kumar"
+                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary"
+                                value={formData.parentName}
+                                onChange={e => setFormData({ ...formData, parentName: e.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">
+                                Parent / WhatsApp Number (for Fee Reminders)
+                            </label>
+                            <input
+                                type="tel"
+                                placeholder="e.g. 9876543210 or +91 9876543210"
+                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary"
+                                value={formData.parentWhatsapp}
+                                onChange={e => setFormData({ ...formData, parentWhatsapp: e.target.value })}
+                            />
+                            <p className="mt-1 text-[11px] text-text-muted">
+                                Used when clicking Notify on unpaid fees (falls back to Phone if empty).
+                            </p>
                         </div>
                     </div>
 
