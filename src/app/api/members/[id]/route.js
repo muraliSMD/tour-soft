@@ -36,11 +36,13 @@ export async function PUT(req, { params }) {
         assertTenantAccess(member, tenantCtx);
 
         const body = await req.json();
-        const { name, email, phone, type, batch, category, status, notes, monthlyFee, joiningDate } = body;
+        const { name, email, phone, parentName, parentWhatsapp, type, batch, category, status, notes, monthlyFee, joiningDate } = body;
 
         if (name !== undefined) member.name = name;
         if (email !== undefined) member.email = email;
         if (phone !== undefined) member.phone = phone;
+        if (parentName !== undefined) member.parentName = parentName;
+        if (parentWhatsapp !== undefined) member.parentWhatsapp = parentWhatsapp;
         if (type !== undefined) member.type = type;
         if (batch !== undefined) member.batch = batch;
         if (category !== undefined) member.category = category;

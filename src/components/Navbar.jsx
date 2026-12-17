@@ -2,6 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import Button from './ui/Button';
 import useAuthStore from '@/store/useAuthStore';
 import { getDashboardBase } from '@/lib/routes';
@@ -18,13 +19,17 @@ const Navbar = () => {
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-lg border-b border-white/5">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+        <div className="flex items-center justify-between h-16 sm:h-20">
           <div className="flex-shrink-0">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                <span className="text-[#171717] font-extrabold text-xl">T</span>
-              </div>
-              <span className="font-bold text-xl tracking-tight text-white">TorSoft</span>
+            <Link href="/" className="flex items-center">
+              <Image
+                src="/images/logo/play-nexa-logo.png"
+                alt="PlayNexa"
+                width={216}
+                height={72}
+                className="h-12 sm:h-14 w-auto rounded-lg object-contain"
+                priority
+              />
             </Link>
           </div>
           

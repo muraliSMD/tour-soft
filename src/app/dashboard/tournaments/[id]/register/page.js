@@ -90,6 +90,24 @@ export default function TournamentRegisterPage() {
         });
     }, [directoryPlayers, user]);
 
+    const myRankingPoints = useMemo(() => {
+        const myEmail = (user?.email || '').toLowerCase();
+        const me = directoryPlayers.find(
+            (p) => (myEmail && p.email?.toLowerCase() === myEmail) || (user?._id && p.user === user._id)
+        );
+        return me?.rankingPoints || 0;
+    }, [directoryPlayers, user]);
+
+    const matchedPartnerPoints = useMemo(() => {
+        const pEmail = formData.partnerEmail.trim().toLowerCase();
+        const pName = formData.partnerName.trim().toLowerCase();
+        if (!pEmail && !pName) return 0;
+        const found = directoryPlayers.find(
+            (p) => (pEmail && p.email?.toLowerCase() === pEmail) || (pName && p.name?.trim().toLowerCase() === pName)
+        );
+        return found?.rankingPoints || 0;
+    }, [directoryPlayers, formData.partnerEmail, formData.partnerName]);
+
     const handleSelectRegisteredPartner = (playerId) => {
         if (!playerId) return;
         const picked = selectablePartners.find((p) => p._id === playerId);
@@ -182,7 +200,12 @@ export default function TournamentRegisterPage() {
                 <Card className="p-8 text-center space-y-4">
                     <h2 className="text-xl font-bold text-white">Tournament Unavailable</h2>
                     <p className="text-sm text-text-muted">{loadError || 'Tournament not found.'}</p>
-                    <Button variant="secondary" onClick={() => router.back()}>Go Back</Button>
+                    <Button
+                        variant="secondary"
+                        onClick={() => router.push(user?.role === 'player' ? '/dashboard/player/tournaments' : '/dashboard/tournaments')}
+                    >
+                        Go Back
+                    </Button>
                 </Card>
             </div>
         );
@@ -208,7 +231,10 @@ export default function TournamentRegisterPage() {
                             : `${tournament.title} has already ended.`}
                     </p>
                     <div className="pt-2 flex justify-center gap-3">
-                        <Button variant="secondary" onClick={() => router.back()}>
+                        <Button
+                            variant="secondary"
+                            onClick={() => router.push(user?.role === 'player' ? '/dashboard/player/tournaments' : `/dashboard/tournaments/${params.id}`)}
+                        >
                             Go Back
                         </Button>
                         <Button onClick={() => router.push(`/dashboard/player/${params.id}`)}>
@@ -364,12 +390,22 @@ export default function TournamentRegisterPage() {
                                     <option value="">-- Choose a registered player or type below --</option>
                                     {selectablePartners.map((p) => (
                                         <option key={p._id} value={p._id}>
-                                            {p.name}{p.email ? ` (${p.email})` : ''}
+                                            {p.name}{p.email ? ` (${p.email})` : ''} — {p.rank ? `#${p.rank} · ` : ''}{(p.rankingPoints || 0).toLocaleString()} pts
                                         </option>
                                     ))}
                                 </select>
                             </div>
                         )}
+
+                        <div className="p-3 rounded-lg bg-primary/10 border border-primary/25 text-xs flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-text-muted">
+                                Event Seeding Points: <strong className="text-white">{myRankingPoints.toLocaleString()}</strong> (You) +{' '}
+                                <strong className="text-white">{matchedPartnerPoints.toLocaleString()}</strong> (Partner)
+                            </span>
+                            <span className="font-mono font-extrabold text-primary">
+                                Combined Pair Total: {(myRankingPoints + matchedPartnerPoints).toLocaleString()} pts
+                            </span>
+                        </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div>
@@ -429,7 +465,11 @@ export default function TournamentRegisterPage() {
                 </Card>
 
                 <div className="flex gap-3">
-                    <Button type="button" variant="secondary" onClick={() => router.back()}>
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => router.push(user?.role === 'player' ? '/dashboard/player/tournaments' : `/dashboard/tournaments/${params.id}`)}
+                    >
                         Cancel
                     </Button>
                     <Button type="submit" disabled={isLoading} className="flex-1 justify-center">

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import useAuthStore from '@/store/useAuthStore';
 import { dashboardPath } from '@/lib/routes';
@@ -53,12 +54,27 @@ const Sidebar = ({ isOpen }) => {
                 ${isOpen ? 'w-64' : 'w-64 md:w-20'}
             `}
         >
-            <div className={`flex items-center h-16 px-6 border-b border-white/5 ${isOpen ? 'justify-start' : 'justify-center'}`}>
-                <Link href="/" className="flex items-center gap-2">
-                    <div className="w-8 h-8 flex-shrink-0 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                        <span className="text-[#171717] font-extrabold text-xl">T</span>
-                    </div>
-                    {isOpen && <span className="font-bold text-xl tracking-tight text-white animate-fade-in">TorSoft</span>}
+            <div className={`flex items-center h-20 px-4 border-b border-white/5 ${isOpen ? 'justify-start' : 'justify-center'}`}>
+                <Link href="/" className="flex items-center">
+                    {isOpen ? (
+                        <Image
+                            src="/images/logo/play-nexa-logo.png"
+                            alt="PlayNexa"
+                            width={210}
+                            height={70}
+                            className="h-12 w-auto max-w-[210px] rounded-lg object-contain animate-fade-in"
+                            priority
+                        />
+                    ) : (
+                        <Image
+                            src="/images/logo/play-nexa-favicon.png"
+                            alt="PlayNexa"
+                            width={44}
+                            height={44}
+                            className="w-11 h-11 rounded-xl object-contain flex-shrink-0"
+                            priority
+                        />
+                    )}
                 </Link>
             </div>
 

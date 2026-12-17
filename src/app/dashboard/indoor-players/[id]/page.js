@@ -32,6 +32,8 @@ export default function MemberProfilePage() {
             try {
                 const res = await api.get(`/members/${params.id}`);
                 setMember(res.data);
+                setContactParentName(res.data?.parentName || '');
+                setContactParentWhatsapp(res.data?.parentWhatsapp || '');
                 if (res.data?.monthlyFee) {
                     setFeeAmount(String(res.data.monthlyFee));
                 }
@@ -46,6 +48,10 @@ export default function MemberProfilePage() {
 
     const [savingFee, setSavingFee] = useState(false);
     const [savingNotes, setSavingNotes] = useState(false);
+    const [editingContact, setEditingContact] = useState(false);
+    const [contactParentName, setContactParentName] = useState('');
+    const [contactParentWhatsapp, setContactParentWhatsapp] = useState('');
+    const [savingContact, setSavingContact] = useState(false);
 
     const isFeeFormValid =
         Boolean(feeMonth) &&
@@ -93,6 +99,26 @@ export default function MemberProfilePage() {
         }
     };
 
+    const handleSaveContact = async (e) => {
+        e.preventDefault();
+        if (savingContact) return;
+        setSavingContact(true);
+        try {
+            const res = await api.put(`/members/${params.id}`, {
+                parentName: contactParentName.trim(),
+                parentWhatsapp: contactParentWhatsapp.trim()
+            });
+            setMember(res.data);
+            setEditingContact(false);
+            popup.success('Parent WhatsApp details updated.', 'Contact Saved');
+        } catch (error) {
+            console.error(error);
+            popup.error(error.response?.data?.message || 'Failed to update WhatsApp details');
+        } finally {
+            setSavingContact(false);
+        }
+    };
+
     if (loading) return <div className="text-white">Loading profile...</div>;
     if (!member) return <div className="text-white">Member not found</div>;
 
@@ -117,7 +143,7 @@ export default function MemberProfilePage() {
     return (
         <div className="space-y-6">
             <div className="flex items-center justify-between">
-                <Button variant="ghost" onClick={() => router.back()}>← Back</Button>
+                <Button variant="ghost" onClick={() => router.push('/dashboard/indoor-players')}>← Back</Button>
                 <div className="flex gap-2">
                     <Button variant="danger" size="sm" onClick={handleDeleteClick}>Delete Member</Button>
                 </div>
@@ -148,12 +174,55 @@ export default function MemberProfilePage() {
                 <div className="flex justify-between items-start">
                     <div>
                         <h1 className="text-3xl font-bold text-white mb-2">{member.name}</h1>
-                        <div className="flex gap-4 text-text-muted text-sm">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-text-muted text-sm">
                             <span>Phone: {member.phone || 'N/A'}</span>
+                            <span>•</span>
+                            <span className="text-green-400">
+                                Parent WhatsApp: {member.parentWhatsapp || 'Not set'}
+                                {member.parentName ? ` (${member.parentName})` : ''}
+                            </span>
                             <span>•</span>
                             <span>Joined: {new Date(member.joiningDate).toLocaleDateString()}</span>
                             <span>•</span>
                             <span className="capitalize text-primary">{member.type}</span>
+                        </div>
+                        <div className="mt-2">
+                            {!editingContact ? (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setContactParentName(member.parentName || '');
+                                        setContactParentWhatsapp(member.parentWhatsapp || '');
+                                        setEditingContact(true);
+                                    }}
+                                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                                >
+                                    {member.parentWhatsapp ? 'Edit Parent WhatsApp' : '+ Add Parent WhatsApp Number'}
+                                </button>
+                            ) : (
+                                <form onSubmit={handleSaveContact} className="mt-2 flex flex-wrap items-center gap-2">
+                                    <input
+                                        type="text"
+                                        value={contactParentName}
+                                        onChange={e => setContactParentName(e.target.value)}
+                                        placeholder="Parent name (optional)"
+                                        className="bg-surface border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white focus:border-primary focus:outline-none"
+                                    />
+                                    <input
+                                        type="tel"
+                                        value={contactParentWhatsapp}
+                                        onChange={e => setContactParentWhatsapp(e.target.value)}
+                                        placeholder="WhatsApp number (e.g. 9876543210)"
+                                        className="bg-surface border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white focus:border-primary focus:outline-none"
+                                    />
+                                    <Button type="submit" size="sm" disabled={savingContact}>
+                                        {savingContact ? 'Saving...' : 'Save'}
+                                    </Button>
+                                    <Button type="button" size="sm" variant="secondary" onClick={() => setEditingContact(false)}>
+                                        Cancel
+                                    </Button>
+                                </form>
+                            )}
                         </div>
                     </div>
                     <div className="text-right">

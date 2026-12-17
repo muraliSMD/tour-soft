@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 
 const Footer = () => {
     return (
@@ -7,11 +8,14 @@ const Footer = () => {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
                     <div className="col-span-1 md:col-span-1">
-                        <Link href="/" className="flex items-center gap-2 mb-4">
-                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                                <span className="text-[#171717] font-extrabold text-xl">T</span>
-                            </div>
-                            <span className="font-bold text-xl tracking-tight text-white">TorSoft</span>
+                        <Link href="/" className="inline-flex items-center mb-4">
+                            <Image
+                                src="/images/logo/play-nexa-logo.png"
+                                alt="PlayNexa"
+                                width={220}
+                                height={74}
+                                className="h-14 sm:h-16 w-auto rounded-lg object-contain"
+                            />
                         </Link>
                         <p className="text-text-muted text-sm leading-relaxed">
                             The ultimate platform for organizing and managing multi-sport tournaments with ease and style.

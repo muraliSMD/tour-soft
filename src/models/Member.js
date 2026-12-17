@@ -26,6 +26,16 @@ const memberSchema = mongoose.Schema({
     phone: {
         type: String
     },
+    parentName: {
+        type: String,
+        trim: true,
+        default: ''
+    },
+    parentWhatsapp: {
+        type: String,
+        trim: true,
+        default: ''
+    },
     joiningDate: {
         type: Date,
         default: Date.now
@@ -67,7 +77,9 @@ const memberSchema = mongoose.Schema({
             default: 'cash'
         },
         paidDate: { type: Date },
-        remarks: { type: String, default: '' }
+        remarks: { type: String, default: '' },
+        lastNotifiedAt: { type: Date },
+        notifyCount: { type: Number, default: 0 }
     }],
     notes: {
         type: String,

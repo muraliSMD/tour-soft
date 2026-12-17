@@ -1,5 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
+import { ArrowLeft } from 'lucide-react';
 
 export default function AuthLayout({ children }) {
     return (
@@ -9,13 +11,26 @@ export default function AuthLayout({ children }) {
             <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-secondary/5 rounded-full blur-[120px] -z-10 opacity-30" />
 
             <div className="w-full max-w-md">
-                <div className="text-center mb-8">
-                    <Link href="/" className="inline-flex items-center gap-2">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                            <span className="text-[#171717] font-extrabold text-2xl">T</span>
-                        </div>
-                        <span className="font-bold text-2xl tracking-tight text-white">TorSoft</span>
+                <div className="text-center mb-6">
+                    <Link href="/" className="inline-flex items-center justify-center">
+                        <Image
+                            src="/images/logo/play-nexa-logo.png"
+                            alt="PlayNexa"
+                            width={260}
+                            height={86}
+                            className="h-16 sm:h-20 w-auto rounded-xl object-contain"
+                            priority
+                        />
                     </Link>
+                    <div className="mt-3">
+                        <Link
+                            href="/"
+                            className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-primary transition-colors"
+                        >
+                            <ArrowLeft className="w-4 h-4" />
+                            Back to Home
+                        </Link>
+                    </div>
                 </div>
                 
                 {children}

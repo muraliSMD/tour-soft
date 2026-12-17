@@ -55,7 +55,7 @@ export default function AdminDetailsPage() {
     return (
         <div className="space-y-8">
             <div className="flex items-center gap-4">
-                <Button variant="ghost" onClick={() => router.back()}>← Back</Button>
+                <Button variant="ghost" onClick={() => router.push('/dashboard/tournaments')}>← Back</Button>
                 <div>
                      <h1 className="text-2xl font-bold text-white">{admin?.name || 'Academy'} View</h1>
                      <p className="text-text-muted">Viewing tournaments and activities for {admin?.email}</p>

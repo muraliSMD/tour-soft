@@ -68,7 +68,22 @@ export default function MatchScoringPage() {
                 <h2 className="text-xl sm:text-2xl font-bold text-white">Match #{activeMatch.matchNumber} - Live Scoring</h2>
                 <div className="flex flex-wrap items-center gap-3">
                     <MatchTimer match={activeMatch} canControl={canScore} onControl={handleTimerControl} />
-                    <Button variant="ghost" onClick={() => router.back()} className="self-start sm:self-auto">← Back</Button>
+                    <Button
+                        variant="ghost"
+                        onClick={() => {
+                            if (user?.role === 'referee') {
+                                router.push('/dashboard/referee/matches');
+                            } else if (activeMatch?.tournament) {
+                                const tId = activeMatch.tournament._id || activeMatch.tournament;
+                                router.push(`/dashboard/tournaments/${tId}/matches`);
+                            } else {
+                                router.push('/dashboard/tournaments');
+                            }
+                        }}
+                        className="self-start sm:self-auto"
+                    >
+                        ← Back
+                    </Button>
                 </div>
             </div>
 

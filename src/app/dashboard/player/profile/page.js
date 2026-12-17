@@ -14,6 +14,7 @@ export default function MyPlayerProfilePage() {
     const [saving, setSaving] = useState(false);
     const [academies, setAcademies] = useState([]);
     const [recentMatches, setRecentMatches] = useState([]);
+    const [pointsHistory, setPointsHistory] = useState([]);
     const [matchTab, setMatchTab] = useState('all'); // 'all' | 'won' | 'lost' | 'pending'
     const [message, setMessage] = useState(null);
     const [fieldErrors, setFieldErrors] = useState({});
@@ -36,7 +37,9 @@ export default function MyPlayerProfilePage() {
         matchesWon: 0,
         matchesLost: 0,
         winRate: 0,
-        tournamentsPlayed: 0
+        tournamentsPlayed: 0,
+        rank: null,
+        rankingPoints: 0
     });
 
     useEffect(() => {
@@ -49,6 +52,7 @@ export default function MyPlayerProfilePage() {
                 const p = meRes.data?.profile;
                 setAcademies(acadRes.data?.data || []);
                 setRecentMatches(meRes.data?.recentMatches || []);
+                setPointsHistory(meRes.data?.pointsHistory || []);
 
                 if (p) {
                     setForm({
@@ -69,7 +73,9 @@ export default function MyPlayerProfilePage() {
                         matchesWon: p.matchesWon || 0,
                         matchesLost: p.matchesLost || 0,
                         winRate: p.winRate || 0,
-                        tournamentsPlayed: p.tournamentsPlayed || 0
+                        tournamentsPlayed: p.tournamentsPlayed || 0,
+                        rank: p.rank || null,
+                        rankingPoints: p.rankingPoints || 0
                     });
                 }
             } catch (err) {
@@ -139,8 +145,20 @@ export default function MyPlayerProfilePage() {
                 </div>
             )}
 
-            {/* Stats Summary */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            {/* Stats & Ranking Summary */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+                <Card className="p-4 text-center border-yellow-500/30 bg-yellow-500/5">
+                    <div className="text-xs text-text-muted uppercase">Global Rank</div>
+                    <div className="text-2xl font-extrabold text-yellow-400 mt-1">
+                        {form.rank ? `#${form.rank}` : '—'}
+                    </div>
+                </Card>
+                <Card className="p-4 text-center border-primary/30 bg-primary/5">
+                    <div className="text-xs text-text-muted uppercase">Ranking Points</div>
+                    <div className="text-2xl font-extrabold text-primary mt-1">
+                        {(form.rankingPoints || 0).toLocaleString()}
+                    </div>
+                </Card>
                 <Card
                     onClick={() => setMatchTab('all')}
                     className={`p-4 text-center cursor-pointer transition-colors ${matchTab === 'all' ? 'border-white/30' : 'hover:border-white/20'}`}
@@ -353,6 +371,60 @@ export default function MyPlayerProfilePage() {
                         </Button>
                     </div>
                 </form>
+            </Card>
+
+            {/* Ranking Points Breakdown */}
+            <Card className="p-5 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div className="flex items-center gap-2">
+                        <Award size={18} className="text-yellow-400" />
+                        <h2 className="text-lg font-semibold text-white">Ranking Points Breakdown</h2>
+                    </div>
+                    <span className="text-xs text-text-muted">
+                        Champion: 10,000 · Runner-Up: 8,000 · Semi-Finalist: 5,000 (split equally in Doubles)
+                    </span>
+                </div>
+                {pointsHistory.length === 0 ? (
+                    <p className="text-sm text-text-muted">
+                        No ranking points earned yet. Reach the Semi-Finals, Runner-Up, or Champion spot in a tournament to earn points!
+                    </p>
+                ) : (
+                    <div className="space-y-2.5">
+                        {pointsHistory.map((item, idx) => (
+                            <div key={`${item.tournamentId}-${idx}`} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-lg bg-background border border-white/5">
+                                <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-sm font-semibold text-white">{item.tournamentTitle}</span>
+                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                            item.placement === 'champion' ? 'bg-yellow-500/15 text-yellow-400' :
+                                            item.placement === 'runnerUp' ? 'bg-slate-400/15 text-slate-300' :
+                                            'bg-primary/15 text-primary'
+                                        }`}>
+                                            {item.placementLabel}
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                                        <span>{item.event}</span>
+                                        {item.splitCount > 1 && (
+                                            <span className="text-amber-300">
+                                                ({item.teamPoints.toLocaleString()} ÷ {item.splitCount} players)
+                                            </span>
+                                        )}
+                                        {item.partnerName && (
+                                            <span className="inline-flex items-center gap-1 text-primary">
+                                                <Users size={11} />
+                                                Partnered with: {item.partnerName}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="text-right font-mono font-extrabold text-primary text-base shrink-0">
+                                    +{item.playerPoints.toLocaleString()} pts
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
             </Card>
 
             {/* Match History with All / Won / Lost / Upcoming Tabs */}

@@ -41,7 +41,7 @@ export default function PlayerPublicProfilePage({ params }) {
         );
     }
 
-    const { profile, tournaments = [], recentMatches = [] } = data;
+    const { profile, tournaments = [], recentMatches = [], pointsHistory = [] } = data;
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
@@ -58,6 +58,11 @@ export default function PlayerPublicProfilePage({ params }) {
                     <div className="flex-1 min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                             <h1 className="text-xl sm:text-2xl font-bold text-white">{profile.name}</h1>
+                            {profile.rank && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-yellow-500/15 text-yellow-400 border border-yellow-500/30">
+                                    Rank #{profile.rank}
+                                </span>
+                            )}
                             <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/15 text-primary">
                                 {profile.skillLevel || 'Intermediate'}
                             </span>
@@ -93,7 +98,13 @@ export default function PlayerPublicProfilePage({ params }) {
             </Card>
 
             {/* Stats Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+                <Card className="p-4 text-center border-primary/30 bg-primary/5">
+                    <div className="text-xs text-text-muted uppercase">Ranking Points</div>
+                    <div className="text-2xl sm:text-3xl font-extrabold text-primary mt-1">
+                        {(profile.rankingPoints || 0).toLocaleString()}
+                    </div>
+                </Card>
                 <Card
                     onClick={() => setMatchTab('all')}
                     className={`p-4 text-center cursor-pointer transition-colors ${matchTab === 'all' ? 'border-white/30' : 'hover:border-white/20'}`}
@@ -120,6 +131,40 @@ export default function PlayerPublicProfilePage({ params }) {
                     <div className="text-2xl sm:text-3xl font-bold text-primary mt-1">{profile.winRate}%</div>
                 </Card>
             </div>
+
+            {/* Points History */}
+            {pointsHistory.length > 0 && (
+                <Card className="p-5 sm:p-6">
+                    <div className="flex items-center gap-2 mb-4">
+                        <Award size={18} className="text-yellow-400" />
+                        <h2 className="text-lg font-semibold text-white">Ranking Points Earned</h2>
+                    </div>
+                    <div className="space-y-2.5">
+                        {pointsHistory.map((item, idx) => (
+                            <div key={`${item.tournamentId}-${idx}`} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-background border border-white/5">
+                                <div className="space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-sm font-semibold text-white">{item.tournamentTitle}</span>
+                                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-primary/15 text-primary">
+                                            {item.placementLabel}
+                                        </span>
+                                    </div>
+                                    <div className="text-xs text-text-muted flex flex-wrap items-center gap-2">
+                                        <span>{item.event}</span>
+                                        {item.splitCount > 1 && (
+                                            <span className="text-amber-300">({item.teamPoints.toLocaleString()} ÷ {item.splitCount})</span>
+                                        )}
+                                        {item.partnerName && (
+                                            <span className="text-primary">Partnered with: {item.partnerName}</span>
+                                        )}
+                                    </div>
+                                </div>
+                                <span className="font-mono font-bold text-primary text-sm">+{item.playerPoints.toLocaleString()} pts</span>
+                            </div>
+                        ))}
+                    </div>
+                </Card>
+            )}
 
             {/* Match History with Tabs */}
             <Card className="p-5 sm:p-6">

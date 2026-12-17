@@ -121,6 +121,14 @@ export default function PlayersDirectoryPage() {
                             <Card className="p-4 space-y-3 hover:border-primary/40 transition-colors">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="flex items-center gap-3 min-w-0">
+                                        <span className={`px-2 py-0.5 rounded-md text-xs font-extrabold shrink-0 ${
+                                            player.rank === 1 ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/40' :
+                                            player.rank === 2 ? 'bg-slate-400/20 text-slate-300 border border-slate-400/40' :
+                                            player.rank === 3 ? 'bg-amber-700/25 text-amber-400 border border-amber-600/40' :
+                                            'bg-white/5 text-text-muted border border-white/10'
+                                        }`}>
+                                            #{player.rank || '—'}
+                                        </span>
                                         <div className="w-10 h-10 flex-shrink-0 rounded-full bg-gradient-to-br from-primary/30 to-secondary/30 flex items-center justify-center text-white font-bold">
                                             {player.name?.charAt(0).toUpperCase() || 'P'}
                                         </div>
@@ -128,12 +136,12 @@ export default function PlayersDirectoryPage() {
                                             <div className="font-semibold text-white truncate">{player.name}</div>
                                             <div className="text-xs text-text-muted flex items-center gap-1 truncate">
                                                 <Building2 size={12} />
-                                                {player.academy?.name || 'Independent'}
+                                                {player.academy?.name || player.academyName || 'Independent'}
                                             </div>
                                         </div>
                                     </div>
-                                    <span className="px-2 py-0.5 rounded-full text-[11px] bg-primary/10 text-primary flex-shrink-0">
-                                        {player.skillLevel || 'Intermediate'}
+                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-primary/15 text-primary flex-shrink-0">
+                                        {(player.rankingPoints || 0).toLocaleString()} pts
                                     </span>
                                 </div>
 
@@ -171,9 +179,10 @@ export default function PlayersDirectoryPage() {
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="border-b border-white/5 bg-white/5 text-xs font-semibold text-text-muted uppercase tracking-wider">
+                                <th className="p-4 text-center w-20">Rank</th>
                                 <th className="p-4">Player</th>
                                 <th className="p-4">Academy</th>
-                                <th className="p-4">Sports & Level</th>
+                                <th className="p-4 text-center">Points</th>
                                 <th className="p-4 text-center">Played</th>
                                 <th className="p-4 text-center">Won</th>
                                 <th className="p-4 text-center">Win Rate</th>
@@ -183,13 +192,23 @@ export default function PlayersDirectoryPage() {
                         <tbody className="divide-y divide-white/5">
                             {filteredPlayers.length === 0 ? (
                                 <tr>
-                                    <td colSpan="7" className="p-8 text-center text-text-muted">
+                                    <td colSpan="8" className="p-8 text-center text-text-muted">
                                         No players found.
                                     </td>
                                 </tr>
                             ) : (
                                 filteredPlayers.map((player) => (
                                     <tr key={player._id} className="hover:bg-white/5 transition-colors">
+                                        <td className="p-4 text-center">
+                                            <span className={`inline-flex items-center justify-center min-w-[36px] px-2 py-1 rounded-md text-xs font-extrabold ${
+                                                player.rank === 1 ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/40' :
+                                                player.rank === 2 ? 'bg-slate-400/20 text-slate-300 border border-slate-400/40' :
+                                                player.rank === 3 ? 'bg-amber-700/25 text-amber-400 border border-amber-600/40' :
+                                                'bg-white/5 text-text-muted border border-white/10'
+                                            }`}>
+                                                #{player.rank || '—'}
+                                            </span>
+                                        </td>
                                         <td className="p-4">
                                             <div className="flex items-center gap-3 min-w-0">
                                                 <div className="w-10 h-10 flex-shrink-0 rounded-full bg-gradient-to-br from-primary/30 to-secondary/30 flex items-center justify-center text-white font-bold">
@@ -203,30 +222,24 @@ export default function PlayersDirectoryPage() {
                                                         {player.name}
                                                     </Link>
                                                     <span className="text-xs text-text-muted truncate block">
-                                                        {player.city || player.preferredCategory || 'Player'}
+                                                        {player.skillLevel || 'Intermediate'}{player.city ? ` · ${player.city}` : ''}
                                                     </span>
                                                 </div>
                                             </div>
                                         </td>
                                         <td className="p-4">
                                             <div className="text-sm text-white font-medium">
-                                                {player.academy?.name || <span className="text-text-muted italic">Independent</span>}
+                                                {player.academy?.name || player.academyName || <span className="text-text-muted italic">Independent</span>}
                                             </div>
                                             {player.academy?.location?.city && (
                                                 <div className="text-xs text-text-muted">{player.academy.location.city}</div>
                                             )}
                                         </td>
-                                        <td className="p-4">
-                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                {(player.sports || ['Badminton']).map((s) => (
-                                                    <span key={s} className="px-2 py-0.5 rounded bg-white/5 text-xs text-white">
-                                                        {s}
-                                                    </span>
-                                                ))}
-                                                <span className="px-2 py-0.5 rounded-full text-[11px] bg-primary/10 text-primary">
-                                                    {player.skillLevel || 'Intermediate'}
-                                                </span>
-                                            </div>
+                                        <td className="p-4 text-center">
+                                            <span className="font-mono font-bold text-primary text-sm">
+                                                {(player.rankingPoints || 0).toLocaleString()}
+                                            </span>
+                                            <span className="block text-[10px] text-text-muted">pts</span>
                                         </td>
                                         <td className="p-4 text-center font-semibold text-white">
                                             {player.matchesPlayed}

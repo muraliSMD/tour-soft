@@ -7,6 +7,7 @@ import Academy from '@/models/Academy';
 import Registration from '@/models/Registration';
 import Match from '@/models/Match';
 import { protect } from '@/lib/auth';
+import { computeGlobalPlayerRankings } from '@/lib/playerRanking';
 
 /**
  * Sync non-training players from Users (role: 'player') and Members (type: 'player')
@@ -104,9 +105,11 @@ function computeStatsForPlayer(player, registrations, matches) {
 
     for (const m of matches) {
         if (m.status !== 'completed') continue;
+        if (m.isBye) continue;
         const tId = m.tournament?.toString();
         const t1Name = m.team1?.name?.trim().toLowerCase();
         const t2Name = m.team2?.name?.trim().toLowerCase();
+        if (t1Name === 'bye' || t2Name === 'bye') continue;
 
         const isTeam1 = teamKeySet.has(`${tId}::${t1Name}`) || (playerName && t1Name === playerName);
         const isTeam2 = teamKeySet.has(`${tId}::${t2Name}`) || (playerName && t2Name === playerName);
@@ -153,20 +156,27 @@ export async function GET(req) {
         if (academyId) filter.academy = academyId;
         if (sport) filter.sports = sport;
 
-        const [players, registrations, matches] = await Promise.all([
+        const [players, registrations, matches, globalRankings] = await Promise.all([
             PlayerProfile.find(filter)
                 .populate('academy', 'name slug tenantId location')
                 .sort({ name: 1 })
                 .lean(),
             Registration.find({}).select('user tournament teamName teamMembers').lean(),
-            Match.find({ status: 'completed' }).select('tournament team1 team2 winner status').lean()
+            Match.find({ status: 'completed', isBye: { $ne: true } }).select('tournament team1 team2 winner status isBye').lean(),
+            computeGlobalPlayerRankings()
         ]);
 
         let enriched = players.map((p) => {
             const stats = computeStatsForPlayer(p, registrations, matches);
+            const ranking = globalRankings.statsByProfileId.get(String(p._id));
             return {
                 ...p,
-                ...stats
+                ...stats,
+                rank: ranking?.rank || null,
+                rankingPoints: ranking?.rankingPoints || 0,
+                championships: ranking?.championships || 0,
+                runnerUps: ranking?.runnerUps || 0,
+                semifinals: ranking?.semifinals || 0
             };
         });
 
@@ -175,12 +185,18 @@ export async function GET(req) {
                 p.name?.toLowerCase().includes(search) ||
                 p.city?.toLowerCase().includes(search) ||
                 p.academy?.name?.toLowerCase().includes(search) ||
+                p.academyName?.toLowerCase().includes(search) ||
                 p.sports?.some(s => s.toLowerCase().includes(search))
             );
         }
 
-        // Sort by matchesWon desc, then matchesPlayed desc, then name
-        enriched.sort((a, b) => b.matchesWon - a.matchesWon || b.matchesPlayed - a.matchesPlayed || a.name.localeCompare(b.name));
+        // Sort by rankingPoints desc, then matchesWon desc, then matchesPlayed desc, then name
+        enriched.sort((a, b) =>
+            (b.rankingPoints || 0) - (a.rankingPoints || 0) ||
+            b.matchesWon - a.matchesWon ||
+            b.matchesPlayed - a.matchesPlayed ||
+            a.name.localeCompare(b.name)
+        );
 
         return NextResponse.json({
             count: enriched.length,

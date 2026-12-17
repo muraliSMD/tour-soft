@@ -11,6 +11,13 @@ const inter = Inter({
 export const metadata = {
   title: "TorSoft | Premium Tournament Management",
   description: "The ultimate platform for organizing and managing multi-sport tournaments with ease and style.",
+  icons: {
+    icon: [
+      { url: "/images/logo/play-nexa-favicon.png", type: "image/png" },
+    ],
+    shortcut: "/images/logo/play-nexa-favicon.png",
+    apple: "/images/logo/play-nexa-favicon.png",
+  },
 };
 
 export const viewport = {

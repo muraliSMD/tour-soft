@@ -245,7 +245,7 @@ export default function CreateTournamentPage() {
           </section>
 
           <div className="pt-4 flex items-center justify-end gap-4">
-             <Button variant="ghost" type="button" onClick={() => router.back()}>Cancel</Button>
+             <Button variant="ghost" type="button" onClick={() => router.push('/dashboard/tournaments')}>Cancel</Button>
              <Button type="submit" disabled={isLoading}>
                 {isLoading ? <Loader size="small" /> : 'Create Tournament'}
              </Button>
