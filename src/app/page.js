@@ -99,7 +99,7 @@ export default function Home() {
           <div className="text-center max-w-3xl mx-auto mb-16">
             <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">Everything you need to run a league</h2>
             <p className="text-text-muted text-lg">
-              From local brackets to global championships, TorSoft scales with your ambition.
+              From local brackets to global championships, Play Nexa scales with your ambition.
             </p>
           </div>
 

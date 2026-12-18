@@ -35,8 +35,19 @@ export default function AuthLayout({ children }) {
                 
                 {children}
 
-                <div className="mt-8 text-center text-sm text-text-muted">
-                    &copy; {new Date().getFullYear()} TorSoft. All rights reserved.
+                <div className="mt-8 text-center text-sm text-text-muted space-y-1">
+                    <p>&copy; {new Date().getFullYear()} Play Nexa. All rights reserved.</p>
+                    <p>
+                        Designed and developed by{' '}
+                        <a
+                            href="https://nexaifi.com"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-primary hover:underline font-medium"
+                        >
+                            Nex AI Future Innovation
+                        </a>
+                    </p>
                 </div>
             </div>
         </div>

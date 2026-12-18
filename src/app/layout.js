@@ -9,7 +9,7 @@ const inter = Inter({
 });
 
 export const metadata = {
-  title: "TorSoft | Premium Tournament Management",
+  title: "Play Nexa | Premium Tournament Management",
   description: "The ultimate platform for organizing and managing multi-sport tournaments with ease and style.",
   icons: {
     icon: [

@@ -31,7 +31,7 @@ function buildOtpEmailHtml({ name, otp, title, subtitle }) {
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px; margin:0 auto; background-color:#ffffff; border:1px solid #e5e7eb; border-radius:12px;">
     <tr>
       <td style="padding:32px;">
-        <p style="margin:0 0 12px; font-size:18px; font-weight:700; color:#111827;">TorSoft</p>
+        <p style="margin:0 0 12px; font-size:18px; font-weight:700; color:#111827;">Play Nexa</p>
         <h1 style="margin:0 0 16px; font-size:20px; font-weight:700; color:#111827;">${title}</h1>
         <p style="margin:0 0 12px; font-size:14px; line-height:1.6; color:#374151;">
           Hi ${safeName},
@@ -69,12 +69,12 @@ async function sendEmail({ to, subject, html, text }) {
     const userEmail = extractEmail(user);
     const isGmailSmtp = host.toLowerCase().includes('gmail.com');
 
-    let from = configuredFrom || `TorSoft <${user}>`;
+    let from = configuredFrom || `Play Nexa <${user}>`;
     let replyTo;
     if (isGmailSmtp && configuredFromEmail && configuredFromEmail !== userEmail) {
         const displayName = configuredFrom.includes('<')
-            ? configuredFrom.split('<')[0].trim() || 'TorSoft'
-            : 'TorSoft';
+            ? configuredFrom.split('<')[0].trim() || 'Play Nexa'
+            : 'Play Nexa';
         from = `${displayName} <${user}>`;
         replyTo = configuredFromEmail;
     }
@@ -109,42 +109,42 @@ async function sendEmail({ to, subject, html, text }) {
 export async function sendOtpEmail({ to, name, otp, purpose = 'player-signup' }) {
     const isAdmin = purpose === 'admin-create';
     const subject = isAdmin
-        ? `TorSoft Admin Verification Code: ${otp}`
-        : `TorSoft Verification Code: ${otp}`;
+        ? `Play Nexa Admin Verification Code: ${otp}`
+        : `Play Nexa Verification Code: ${otp}`;
     const title = isAdmin ? 'Verify Admin Account Email' : 'Verify Your Email Address';
     const subtitle = isAdmin
-        ? 'Use the 6-digit verification code below to confirm this email address and complete creating your TorSoft Academy Admin account.'
-        : 'Use the 6-digit verification code below to verify your email address and complete creating your TorSoft player account.';
+        ? 'Use the 6-digit verification code below to confirm this email address and complete creating your Play Nexa Academy Admin account.'
+        : 'Use the 6-digit verification code below to verify your email address and complete creating your Play Nexa player account.';
 
     const html = buildOtpEmailHtml({ name, otp, title, subtitle });
     const text = `Hi ${name || 'User'},\n\n${subtitle}\n\nYour 6-digit OTP code: ${otp}\n\nThis code expires in 10 minutes.`;
 
     const result = await sendEmail({ to, subject, html, text });
     if (!result.sent) {
-        console.log(`\n[TorSoft Email OTP (${purpose})] To: ${to} | OTP: ${otp}\n`);
+        console.log(`\n[Play Nexa Email OTP (${purpose})] To: ${to} | OTP: ${otp}\n`);
     }
     return result;
 }
 
 export async function sendPasswordResetEmail({ to, name, resetToken }) {
     const safeName = String(name || 'User').replace(/[<>]/g, '');
-    const subject = 'Your TorSoft password reset code';
+    const subject = 'Your Play Nexa password reset code';
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TorSoft Password Reset</title>
+  <title>Play Nexa Password Reset</title>
 </head>
 <body style="margin:0; padding:24px 16px; background-color:#f4f5f7; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1f2937;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px; margin:0 auto; background-color:#ffffff; border:1px solid #e5e7eb; border-radius:12px;">
     <tr>
       <td style="padding:32px;">
-        <p style="margin:0 0 12px; font-size:18px; font-weight:700; color:#111827;">TorSoft</p>
+        <p style="margin:0 0 12px; font-size:18px; font-weight:700; color:#111827;">Play Nexa</p>
         <h1 style="margin:0 0 16px; font-size:20px; font-weight:700; color:#111827;">Password Reset Request</h1>
         <p style="margin:0 0 16px; font-size:14px; line-height:1.6; color:#374151;">
           Hi ${safeName},<br/><br/>
-          Use the reset token below on the TorSoft Forgot Password page to set a new password. This token expires in <strong>15 minutes</strong>.
+          Use the reset token below on the Play Nexa Forgot Password page to set a new password. This token expires in <strong>15 minutes</strong>.
         </p>
         <div style="margin:20px 0; padding:14px; background-color:#f9fafb; border:1px solid #e5e7eb; border-radius:8px; font-family:monospace; font-size:12px; color:#111827; word-break:break-all;">
           ${resetToken}
@@ -157,11 +157,11 @@ export async function sendPasswordResetEmail({ to, name, resetToken }) {
   </table>
 </body>
 </html>`;
-    const text = `Hi ${name || 'User'},\n\nYour TorSoft password reset token (valid for 15 minutes):\n${resetToken}\n\nIf you did not request this, you can safely ignore this email.`;
+    const text = `Hi ${name || 'User'},\n\nYour Play Nexa password reset token (valid for 15 minutes):\n${resetToken}\n\nIf you did not request this, you can safely ignore this email.`;
 
     const result = await sendEmail({ to, subject, html, text });
     if (!result.sent) {
-        console.log(`\n[TorSoft Password Reset] To: ${to}\nReset Token: ${resetToken}\n`);
+        console.log(`\n[Play Nexa Password Reset] To: ${to}\nReset Token: ${resetToken}\n`);
     }
     return result;
 }
