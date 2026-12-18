@@ -3,6 +3,8 @@ import connectDB from '@/lib/db';
 import Member from '@/models/Member';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+import { findModelByIdOrSlug } from '@/lib/slugs';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 
 const ALLOWED_METHODS = new Set(['cash', 'upi', 'card', 'bank_transfer', 'other']);
 const ALLOWED_STATUSES = new Set(['paid', 'partial', 'pending']);
@@ -15,7 +17,12 @@ export async function POST(req, { params }) {
 
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
-        const member = await Member.findById(id);
+        const scopeFilter = tenantCtx.tenantId ? { tenantId: tenantCtx.tenantId } : {};
+        const member = await findModelByIdOrSlug(Member, id, {
+            scopeFilter,
+            scopeKey: 'tenantId',
+            fallback: 'member'
+        });
 
         assertTenantAccess(member, tenantCtx);
 
@@ -87,6 +94,7 @@ export async function POST(req, { params }) {
         }
 
         await member.save();
+        emitLiveUpdate({ type: 'fees-updated' });
         return NextResponse.json(member);
     } catch (error) {
         console.error('Error recording fee:', error);
@@ -103,7 +111,12 @@ export async function DELETE(req, { params }) {
 
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
-        const member = await Member.findById(id);
+        const scopeFilter = tenantCtx.tenantId ? { tenantId: tenantCtx.tenantId } : {};
+        const member = await findModelByIdOrSlug(Member, id, {
+            scopeFilter,
+            scopeKey: 'tenantId',
+            fallback: 'member'
+        });
 
         assertTenantAccess(member, tenantCtx);
 

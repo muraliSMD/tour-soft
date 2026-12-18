@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import PasswordStrengthMeter from '@/components/ui/PasswordStrengthMeter';
 import api from '@/lib/axios';
@@ -60,10 +60,82 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
     const [otpStatus, setOtpStatus] = useState({ type: '', text: '' });
     const [fieldErrors, setFieldErrors] = useState({});
 
-    // Simple option lists for demo
-    const countries = ["India", "USA", "UK", "Canada", "Australia"];
-    const states = ["Karnataka", "Maharashtra", "Telangana", "Tamil Nadu", "Delhi", "Kerala", "Other"];
-    const cities = ["Bangalore", "Mumbai", "Hyderabad", "Chennai", "Delhi", "Pune", "Other"];
+    // Dynamic Country -> State -> City options from /api/locations
+    const [countries, setCountries] = useState([]);
+    const [states, setStates] = useState([]);
+    const [cities, setCities] = useState([]);
+    const [loadingCountries, setLoadingCountries] = useState(false);
+    const [loadingStates, setLoadingStates] = useState(false);
+    const [loadingCities, setLoadingCities] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        setLoadingCountries(true);
+        fetch('/api/locations')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (active && Array.isArray(data?.countries)) {
+                    setCountries(data.countries.map((c) => c.name));
+                }
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (active) setLoadingCountries(false);
+            });
+        return () => { active = false; };
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        if (!formData.country) {
+            setStates([]);
+            return () => { active = false; };
+        }
+        setLoadingStates(true);
+        fetch(`/api/locations?country=${encodeURIComponent(formData.country)}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (active && Array.isArray(data?.states)) {
+                    setStates(data.states.map((s) => s.name));
+                } else if (active) {
+                    setStates([]);
+                }
+            })
+            .catch(() => {
+                if (active) setStates([]);
+            })
+            .finally(() => {
+                if (active) setLoadingStates(false);
+            });
+        return () => { active = false; };
+    }, [formData.country]);
+
+    useEffect(() => {
+        let active = true;
+        if (!formData.country || !formData.state) {
+            setCities([]);
+            return () => { active = false; };
+        }
+        setLoadingCities(true);
+        fetch(
+            `/api/locations?country=${encodeURIComponent(formData.country)}&state=${encodeURIComponent(formData.state)}`
+        )
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (active && Array.isArray(data?.cities)) {
+                    setCities(data.cities);
+                } else if (active) {
+                    setCities([]);
+                }
+            })
+            .catch(() => {
+                if (active) setCities([]);
+            })
+            .finally(() => {
+                if (active) setLoadingCities(false);
+            });
+        return () => { active = false; };
+    }, [formData.country, formData.state]);
 
     const requiresAdminOtp = !user && formData.role === 'admin';
     const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim());
@@ -77,6 +149,14 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
             setOtpSentTo('');
             setOtpStatus({ type: '', text: '' });
             setFormData(prev => ({ ...prev, email: value, otp: '', otpToken: '' }));
+            return;
+        }
+        if (name === 'country') {
+            setFormData(prev => ({ ...prev, country: value, state: '', city: '' }));
+            return;
+        }
+        if (name === 'state') {
+            setFormData(prev => ({ ...prev, state: value, city: '' }));
             return;
         }
         setFormData(prev => ({ ...prev, [name]: value }));
@@ -305,9 +385,13 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                             name="country"
                                             value={formData.country}
                                             onChange={handleChange}
-                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                            disabled={loadingCountries}
+                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-60"
                                         >
-                                            <option value="">Select Country</option>
+                                            <option value="">{loadingCountries ? 'Loading countries...' : 'Select Country'}</option>
+                                            {formData.country && !countries.includes(formData.country) && (
+                                                <option value={formData.country}>{formData.country}</option>
+                                            )}
                                             {countries.map(c => <option key={c} value={c}>{c}</option>)}
                                         </select>
                                     </div>
@@ -319,9 +403,21 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                             name="state"
                                             value={formData.state}
                                             onChange={handleChange}
-                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                            disabled={!formData.country || loadingStates}
+                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-60"
                                         >
-                                            <option value="">Select State</option>
+                                            <option value="">
+                                                {!formData.country
+                                                    ? 'Select Country first'
+                                                    : loadingStates
+                                                        ? 'Loading states...'
+                                                        : states.length === 0
+                                                            ? 'No states available'
+                                                            : 'Select State'}
+                                            </option>
+                                            {formData.state && !states.includes(formData.state) && (
+                                                <option value={formData.state}>{formData.state}</option>
+                                            )}
                                             {states.map(s => <option key={s} value={s}>{s}</option>)}
                                         </select>
                                     </div>
@@ -331,9 +427,21 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                             name="city"
                                             value={formData.city}
                                             onChange={handleChange}
-                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
+                                            disabled={!formData.state || loadingCities}
+                                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors disabled:opacity-60"
                                         >
-                                            <option value="">Select City</option>
+                                            <option value="">
+                                                {!formData.state
+                                                    ? 'Select State first'
+                                                    : loadingCities
+                                                        ? 'Loading cities...'
+                                                        : cities.length === 0
+                                                            ? 'No cities available'
+                                                            : 'Select City'}
+                                            </option>
+                                            {formData.city && !cities.includes(formData.city) && (
+                                                <option value={formData.city}>{formData.city}</option>
+                                            )}
                                             {cities.map(c => <option key={c} value={c}>{c}</option>)}
                                         </select>
                                     </div>

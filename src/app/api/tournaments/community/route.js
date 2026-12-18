@@ -5,6 +5,7 @@ import Registration from '@/models/Registration';
 import '@/models/Academy';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext } from '@/lib/tenant';
+import { ensureTournamentSlugs } from '@/lib/tournamentSlug';
 
 // GET /api/tournaments/community - Read-only open/active tournaments hosted by OTHER academies for link sharing
 export async function GET(req) {
@@ -28,6 +29,7 @@ export async function GET(req) {
             .sort({ createdAt: -1 })
             .limit(50)
             .lean();
+        await ensureTournamentSlugs(Tournament, tournaments);
 
         // Attach live registered counts
         const tournamentIds = tournaments.map(t => t._id);

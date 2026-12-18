@@ -1,15 +1,21 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
+import Tournament from '@/models/Tournament';
 import Registration from '@/models/Registration';
+import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 
 export async function GET(req, { params }) {
     try {
         await connectDB();
         
-        const { id: tournamentId } = await params;
+        const { id } = await params;
+        const tournament = await findTournamentByIdOrSlug(Tournament, id, { select: '_id slug title' });
+        if (!tournament) {
+            return NextResponse.json({ success: false, message: 'Tournament not found' }, { status: 404 });
+        }
 
         const registrations = await Registration.find({
-            tournament: tournamentId,
+            tournament: tournament._id,
             status: { $ne: 'rejected' }
         }).select('teamName teamMembers.name');
             

@@ -117,7 +117,7 @@ export default function PlayersDirectoryPage() {
                     </Card>
                 ) : (
                     filteredPlayers.map((player) => (
-                        <Link key={player._id} href={`/dashboard/player/profile/${player._id}`}>
+                        <Link key={player._id} href={`/dashboard/player/profile/${player.slug || player._id}`}>
                             <Card className="p-4 space-y-3 hover:border-primary/40 transition-colors">
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="flex items-center gap-3 min-w-0">
@@ -216,7 +216,7 @@ export default function PlayersDirectoryPage() {
                                                 </div>
                                                 <div className="min-w-0">
                                                     <Link
-                                                        href={`/dashboard/player/profile/${player._id}`}
+                                                        href={`/dashboard/player/profile/${player.slug || player._id}`}
                                                         className="font-semibold text-white hover:text-primary transition-colors block truncate"
                                                     >
                                                         {player.name}
@@ -260,7 +260,7 @@ export default function PlayersDirectoryPage() {
                                         </td>
                                         <td className="p-4 text-right whitespace-nowrap">
                                             <Link
-                                                href={`/dashboard/player/profile/${player._id}`}
+                                                href={`/dashboard/player/profile/${player.slug || player._id}`}
                                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white/5 text-white hover:bg-primary/20 hover:text-primary transition-colors"
                                             >
                                                 <UserCircle size={14} />

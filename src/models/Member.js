@@ -20,6 +20,12 @@ const memberSchema = mongoose.Schema({
         type: String,
         required: true
     },
+    slug: {
+        type: String,
+        lowercase: true,
+        trim: true,
+        index: true
+    },
     email: {
         type: String,
     },
@@ -90,8 +96,35 @@ const memberSchema = mongoose.Schema({
 });
 
 memberSchema.index({ tenantId: 1, name: 1 });
+memberSchema.index({ tenantId: 1, slug: 1 });
 memberSchema.index({ tenantId: 1, batch: 1, status: 1 });
 memberSchema.index({ tenantId: 1, type: 1, status: 1 });
+
+memberSchema.pre('save', async function () {
+    if (!this.name) return;
+    if (this.isModified('name') || !this.slug) {
+        const reserved = new Set(['add', 'attendance', 'new', 'edit']);
+        let base = String(this.name)
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9\s-]/g, '')
+            .replace(/\s+/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-|-$/g, '');
+        if (!base) base = 'member';
+        if (reserved.has(base)) base = `${base}-member`;
+
+        let candidate = base;
+        let suffix = 2;
+        const Model = this.constructor;
+        const scope = this.tenantId ? { tenantId: this.tenantId } : {};
+        while (await Model.exists({ ...scope, slug: candidate, _id: { $ne: this._id } })) {
+            candidate = `${base}-${suffix}`;
+            suffix += 1;
+        }
+        this.slug = candidate;
+    }
+});
 
 if (process.env.NODE_ENV === 'development' && mongoose.models.Member) {
     delete mongoose.models.Member;

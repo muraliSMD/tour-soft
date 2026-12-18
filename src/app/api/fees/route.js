@@ -4,6 +4,8 @@ import Member from '@/models/Member';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
 import { isWhatsAppCloudConfigured } from '@/lib/whatsapp';
+import { ensureModelSlugs } from '@/lib/slugs';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 
 function getMonthEndDate(monthStr) {
     const [year, month] = monthStr.split('-').map(Number);
@@ -86,6 +88,11 @@ export async function GET(req) {
         filter.joiningDate = { $lte: monthEnd };
 
         const members = await Member.find(filter).sort({ name: 1 }).lean();
+        await ensureModelSlugs(Member, members, {
+            scopeKey: 'tenantId',
+            reserved: new Set(['add', 'attendance', 'new', 'edit']),
+            fallback: 'member'
+        });
 
         const summary = {
             month,
@@ -128,6 +135,7 @@ export async function GET(req) {
 
             rows.push({
                 _id: member._id,
+                slug: member.slug || '',
                 name: member.name,
                 phone: member.phone || '',
                 parentName: member.parentName || '',
@@ -219,6 +227,10 @@ export async function POST(req) {
 
             await member.save();
             createdCount += 1;
+        }
+
+        if (createdCount > 0) {
+            emitLiveUpdate({ type: 'fees-updated' });
         }
 
         return NextResponse.json({

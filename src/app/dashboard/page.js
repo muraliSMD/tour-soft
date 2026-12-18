@@ -2,9 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Calendar, Trophy, UserCog, Building2, Users } from 'lucide-react';
+import { Plus, Calendar, Trophy, UserCog, Building2, Users, ShieldCheck, ShieldOff, Tv } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
+import AcademyTenantStatusModal from '@/components/academy/AcademyTenantStatusModal';
 import useTournamentStore from '@/store/useTournamentStore';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
@@ -18,6 +19,7 @@ export default function DashboardPage() {
     const { tournaments, getTournaments } = useTournamentStore();
     const { matches, getMatches, fetchAssignedMatches } = useMatchStore();
     const [academies, setAcademies] = useState([]);
+    const [statusModalAcademy, setStatusModalAcademy] = useState(null);
     const [nowTs] = useState(() => Date.now());
 
     useEffect(() => {
@@ -88,7 +90,7 @@ export default function DashboardPage() {
                      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         {refereeTournaments.length > 0 ? (
                             refereeTournaments.map(tournament => (
-                                <Link key={tournament._id} href={`/dashboard/referee/tournaments/${tournament._id}`}>
+                                <Link key={tournament._id} href={`/dashboard/referee/tournaments/${tournament.slug || tournament._id}`}>
                                     <Card className="group hover:border-primary/30 transition-colors cursor-pointer p-6">
                                         <div className="flex items-center gap-4 mb-4">
                                              <div className="h-12 w-12 rounded-lg bg-surface-highlight flex items-center justify-center font-bold text-xl text-primary">
@@ -172,43 +174,80 @@ export default function DashboardPage() {
                         </Card>
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                            {academies.map((academy) => (
-                                <Card key={academy._id} className="p-6 hover:border-primary/30 transition-all h-full flex flex-col">
-                                    <div className="flex items-center gap-4 mb-4">
-                                        {academy.logo && academy.logo !== 'no-photo.jpg' ? (
-                                            <img src={academy.logo} alt={academy.name} className="h-14 w-14 rounded-xl object-cover border border-white/10" />
-                                        ) : (
-                                            <div className="h-14 w-14 rounded-xl bg-surface-highlight flex items-center justify-center text-xl font-bold text-primary border border-white/5">
-                                                {academy.name.charAt(0).toUpperCase()}
+                            {academies.map((academy) => {
+                                const isTenantActive = academy.isActive !== false;
+                                return (
+                                <Card key={academy._id} className={`p-6 transition-all h-full flex flex-col ${
+                                    isTenantActive ? 'hover:border-primary/30' : 'border-red-500/35 bg-red-950/10'
+                                }`}>
+                                    <div className="flex items-start justify-between gap-2 mb-4">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            {academy.logo && academy.logo !== 'no-photo.jpg' ? (
+                                                <img src={academy.logo} alt={academy.name} className={`h-14 w-14 rounded-xl object-cover border border-white/10 ${!isTenantActive ? 'opacity-50 grayscale' : ''}`} />
+                                            ) : (
+                                                <div className="h-14 w-14 rounded-xl bg-surface-highlight flex items-center justify-center text-xl font-bold text-primary border border-white/5">
+                                                    {academy.name.charAt(0).toUpperCase()}
+                                                </div>
+                                            )}
+                                            <div className="min-w-0">
+                                                <h3 className="text-lg font-bold text-white line-clamp-1">
+                                                    {academy.name}
+                                                </h3>
+                                                <p className="text-xs text-text-muted uppercase tracking-wider">
+                                                    {academy.location?.city || 'No Location'}
+                                                </p>
+                                                {academy.tenantId && (
+                                                    <p className="text-[11px] font-mono text-primary/90 truncate mt-0.5">
+                                                        {academy.tenantId}
+                                                    </p>
+                                                )}
                                             </div>
-                                        )}
-                                        <div className="min-w-0">
-                                            <h3 className="text-lg font-bold text-white line-clamp-1">
-                                                {academy.name}
-                                            </h3>
-                                            <p className="text-xs text-text-muted uppercase tracking-wider">
-                                                {academy.location?.city || 'No Location'}
-                                            </p>
                                         </div>
+                                        <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                                            isTenantActive
+                                                ? 'bg-green-500/15 text-green-400 border-green-500/30'
+                                                : 'bg-red-500/15 text-red-400 border-red-500/30'
+                                        }`}>
+                                            {isTenantActive ? 'Active' : 'Deactivated'}
+                                        </span>
                                     </div>
                                     <div className="space-y-2 text-sm text-text-muted flex-1">
                                         <div className="flex items-center gap-2">
                                             <Trophy className="w-4 h-4 text-secondary shrink-0" />
                                             <span>{academy.sports && academy.sports.length > 0 ? academy.sports.join(', ') : 'Badminton'}</span>
                                         </div>
+                                        {academy.subscription && (
+                                            <div className="text-xs text-text-muted">
+                                                Subscription: <span className="text-white font-semibold">{academy.subscription.plan || 'Basic'}</span>{' '}
+                                                (<span className="capitalize">{academy.subscription.status || 'trial'}</span>)
+                                            </div>
+                                        )}
                                     </div>
-                                    <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between gap-2">
-                                        <Link href={`/dashboard/academies/${academy._id}/team`} className="flex-1">
+                                    <div className="mt-6 pt-4 border-t border-white/5 flex flex-wrap items-center justify-between gap-2">
+                                        <Link href={`/dashboard/academies/${academy.slug || academy._id}/team`} className="flex-1">
                                             <Button size="sm" variant="secondary" className="w-full">
                                                 Manage Admins
                                             </Button>
                                         </Link>
-                                        <Link href={`/dashboard/academies/${academy._id}`}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setStatusModalAcademy(academy)}
+                                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                                                isTenantActive
+                                                    ? 'bg-red-500/15 hover:bg-red-500/25 text-red-400 border-red-500/30'
+                                                    : 'bg-green-500/15 hover:bg-green-500/25 text-green-400 border-green-500/30'
+                                            }`}
+                                        >
+                                            {isTenantActive ? <ShieldOff className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                                            {isTenantActive ? 'Deactivate' : 'Activate'}
+                                        </button>
+                                        <Link href={`/dashboard/academies/${academy.slug || academy._id}`}>
                                             <Button size="sm" variant="ghost">Details &rarr;</Button>
                                         </Link>
                                     </div>
                                 </Card>
-                            ))}
+                                );
+                            })}
 
                             {/* Add New Academy Card */}
                             <Link href="/dashboard/academies/create">
@@ -221,6 +260,16 @@ export default function DashboardPage() {
                             </Link>
                         </div>
                     )}
+                    <AcademyTenantStatusModal
+                        academy={statusModalAcademy}
+                        onClose={() => setStatusModalAcademy(null)}
+                        onUpdated={(updated) => {
+                            if (!updated) return;
+                            setAcademies((prev) =>
+                                prev.map((a) => (a._id === updated._id ? { ...a, ...updated } : a))
+                            );
+                        }}
+                    />
                 </section>
 
                 {/* Upcoming Tournaments Section */}
@@ -276,7 +325,7 @@ export default function DashboardPage() {
                                             </div>
                                         </div>
                                     </div>
-                                    <Link href={`/tournaments/${t._id}`} className="block">
+                                    <Link href={`/tournaments/${t.slug || t._id}`} className="block">
                                         <Button size="sm" variant="secondary" className="w-full">
                                             View Tournament
                                         </Button>
@@ -299,6 +348,12 @@ export default function DashboardPage() {
                         <h1 className="text-xl sm:text-2xl font-bold text-white">Admin Dashboard</h1>
                         <p className="text-sm text-text-muted">Manage your Academies</p>
                      </div>
+                     <Link href={to('/live-tv')} target="_blank" rel="noopener noreferrer">
+                        <Button size="sm" className="bg-red-600 hover:bg-red-500 text-white border-0">
+                            <Tv className="w-4 h-4 mr-1.5" />
+                            Live TV Broadcast
+                        </Button>
+                     </Link>
                 </div>
 
                 {academies.length === 0 ? (
@@ -308,7 +363,7 @@ export default function DashboardPage() {
                 ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {academies.map((academy) => (
-                        <Link key={academy._id} href={`/dashboard/academies/${academy._id}`}>
+                        <Link key={academy._id} href={`/dashboard/academies/${academy.slug || academy._id}`}>
                             <Card className="p-6 hover:border-primary/30 transition-all cursor-pointer group h-full flex flex-col">
                                 <div className="flex items-center gap-4 mb-4">
                                     {academy.logo && academy.logo !== 'no-photo.jpg' ? (
@@ -448,7 +503,7 @@ export default function DashboardPage() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {tournaments && tournaments.length > 0 ? (
                         tournaments.slice(0, 4).map((tournament) => (
-                            <Link key={tournament._id} href={`/dashboard/tournaments/${tournament._id}`}>
+                            <Link key={tournament._id} href={`/dashboard/tournaments/${tournament.slug || tournament._id}`}>
                                 <Card className="group hover:border-primary/30 transition-colors cursor-pointer">
                                     <div className="flex items-start justify-between mb-4">
                                         <div className="flex items-center gap-4">

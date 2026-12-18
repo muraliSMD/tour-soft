@@ -12,6 +12,7 @@
     "@tailwindcss/postcss": "^4.1.18",
     "axios": "^1.13.2",
     "bcryptjs": "^3.0.3",
+    "country-state-city": "^3.2.1",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.562.0",
     "mongoose": "^9.1.3",

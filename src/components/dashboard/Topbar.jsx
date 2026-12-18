@@ -15,16 +15,72 @@ const Topbar = ({ isSidebarOpen, toggleSidebar }) => {
     const notifRef = useRef(null);
     const router = useRouter();
     const { user, logout, activeTenantId, setActiveTenant } = useAuthStore();
-    const { academies, notifications, fetchAcademies, fetchNotifications } = useAcademyStore();
+    const {
+        academies,
+        notifications,
+        fetchAcademies,
+        fetchNotifications,
+        markNotificationRead,
+        markAllNotificationsRead,
+        clearNotification,
+        clearAllNotifications
+    } = useAcademyStore();
+    const unreadCount = notifications.filter((n) => !n.isRead).length;
 
-    // Fetch academies & notifications via cached Zustand store (deduplicated across components)
+    // Fetch academies & notifications via cached Zustand store + real-time SSE updates
     useEffect(() => {
         if (!user) return;
         if (user.role === 'owner') {
             fetchAcademies().catch((err) => console.error('Failed to load academies', err));
         }
-        fetchNotifications();
+        fetchNotifications({ force: true });
+
+        let eventSource = null;
+        if (typeof window !== 'undefined' && typeof EventSource !== 'undefined') {
+            eventSource = new EventSource('/api/public/live/stream');
+            eventSource.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type && data.type !== 'connected') {
+                        fetchNotifications({ force: true });
+                    }
+                } catch {
+                    fetchNotifications({ force: true });
+                }
+            };
+        }
+
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                fetchNotifications({ force: true });
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        const poll = setInterval(() => fetchNotifications({ force: true }), 25000);
+
+        return () => {
+            if (eventSource) eventSource.close();
+            document.removeEventListener('visibilitychange', handleVisibility);
+            clearInterval(poll);
+        };
     }, [user, activeTenantId, fetchAcademies, fetchNotifications]);
+
+    const handleMarkNotificationRead = (n) => {
+        markNotificationRead(n);
+    };
+
+    const handleMarkAllRead = () => {
+        markAllNotificationsRead();
+    };
+
+    const handleClearNotification = (n) => {
+        clearNotification(n);
+    };
+
+    const handleClearAll = () => {
+        clearAllNotifications();
+    };
 
     const handleTenantSwitch = (e) => {
         const nextTenantId = e.target.value || null;
@@ -124,18 +180,42 @@ const Topbar = ({ isSidebarOpen, toggleSidebar }) => {
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                         </svg>
-                        {notifications.length > 0 && (
+                        {unreadCount > 0 && (
                             <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-primary text-[#171717] text-[10px] font-bold flex items-center justify-center">
-                                {notifications.length > 9 ? '9+' : notifications.length}
+                                {unreadCount > 9 ? '9+' : unreadCount}
                             </span>
                         )}
                     </Button>
 
                     {isNotifOpen && (
-                        <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-surface/95 backdrop-blur-lg border border-white/10 rounded-lg shadow-xl overflow-hidden z-50">
-                            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-                                <span className="text-sm font-semibold text-white">Notifications</span>
-                                <span className="text-xs text-text-muted">{notifications.length} active</span>
+                        <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] bg-surface/95 backdrop-blur-lg border border-white/10 rounded-lg shadow-xl overflow-hidden z-50">
+                            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span className="text-sm font-semibold text-white">Notifications</span>
+                                    <span className="text-[11px] text-text-muted">
+                                        {unreadCount > 0 ? `${unreadCount} unread` : `${notifications.length} total`}
+                                    </span>
+                                </div>
+                                {notifications.length > 0 && (
+                                    <div className="flex items-center gap-2.5">
+                                        {unreadCount > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={handleMarkAllRead}
+                                                className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                                            >
+                                                Read all
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={handleClearAll}
+                                            className="text-[11px] font-semibold text-red-400 hover:underline cursor-pointer"
+                                        >
+                                            Clear all
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                             <div className="max-h-80 overflow-y-auto divide-y divide-white/5">
                                 {notifications.length > 0 ? (
@@ -148,15 +228,40 @@ const Topbar = ({ isSidebarOpen, toggleSidebar }) => {
                                             : '';
 
                                         return (
-                                            <div key={n.id} className="px-4 py-3 hover:bg-white/5 transition-colors">
-                                                <Link
-                                                    href={n.href}
-                                                    onClick={() => setIsNotifOpen(false)}
-                                                    className="block"
-                                                >
-                                                    <p className="text-xs font-semibold text-primary">{n.title}</p>
-                                                    <p className="text-xs text-white/90 mt-0.5 line-clamp-2">{n.message}</p>
-                                                </Link>
+                                            <div
+                                                key={n.id}
+                                                className={`px-4 py-3 hover:bg-white/5 transition-colors ${
+                                                    n.isRead ? 'opacity-65' : 'bg-primary/[0.03]'
+                                                }`}
+                                            >
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <Link
+                                                        href={n.href}
+                                                        onClick={() => {
+                                                            handleMarkNotificationRead(n);
+                                                            setIsNotifOpen(false);
+                                                        }}
+                                                        className="block flex-1 min-w-0"
+                                                    >
+                                                        <div className="flex items-center gap-1.5">
+                                                            {!n.isRead && (
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
+                                                            )}
+                                                            <p className={`text-xs font-semibold truncate ${n.isRead ? 'text-gray-300' : 'text-primary'}`}>
+                                                                {n.title}
+                                                            </p>
+                                                        </div>
+                                                        <p className="text-xs text-white/90 mt-0.5 line-clamp-2">{n.message}</p>
+                                                    </Link>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleClearNotification(n)}
+                                                        title="Clear notification"
+                                                        className="text-xs text-text-muted hover:text-red-400 px-1.5 py-0.5 rounded hover:bg-white/10 cursor-pointer shrink-0"
+                                                    >
+                                                        ×
+                                                    </button>
+                                                </div>
                                                 {n.type === 'community_tournament' && shareUrl && (
                                                     <div className="flex items-center gap-2 mt-2">
                                                         <button

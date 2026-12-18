@@ -5,6 +5,7 @@ import Match from '@/models/Match';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
+import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 
 // Ensure models
 import '@/models/Match';
@@ -16,10 +17,11 @@ export async function POST(req, { params }) {
         await connectDB();
         
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
-        const { id } = await params;
+        const { id: rawId } = await params;
 
-        const tournament = await Tournament.findById(id);
+        const tournament = await findTournamentByIdOrSlug(Tournament, rawId);
         assertTenantAccess(tournament, tenantCtx);
+        const id = String(tournament._id);
 
         // Logic: Reset to Draft, Delete Matches
         await Match.deleteMany({ tournament: id, tenantId: tournament.tenantId });

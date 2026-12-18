@@ -49,7 +49,11 @@ const matchSchema = mongoose.Schema({
     targetScore: {
         type: Number,
         required: true,
-        default: 20
+        default: 21
+    },
+    targetScoreConfirmed: {
+        type: Boolean,
+        default: false
     },
     winner: {
         type: String,

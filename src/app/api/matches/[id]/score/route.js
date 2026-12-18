@@ -32,9 +32,18 @@ export async function PUT(req, { params }) {
             return NextResponse.json({ message: 'You are not assigned to this match' }, { status: 403 });
         }
 
-        // Update status to in-progress and ensure timer is running
+        // Enforce setup flow: select 21 or 30 winning points -> start timer -> score points
         if (match.status === 'pending') {
-            match.status = 'in-progress';
+            if (!match.targetScoreConfirmed) {
+                return NextResponse.json(
+                    { message: 'Please select winning points (21 or 30) and start the timer before scoring.' },
+                    { status: 400 }
+                );
+            }
+            return NextResponse.json(
+                { message: 'Please start the match timer before adding points.' },
+                { status: 400 }
+            );
         }
         if (!match.timerRunning) {
             startOrResumeTimer(match, new Date());

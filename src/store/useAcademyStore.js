@@ -75,6 +75,66 @@ const useAcademyStore = create((set, get) => ({
         return reqPromise;
     },
 
+    markNotificationRead: async (notification) => {
+        if (!notification?.id) return;
+        set((state) => ({
+            notifications: state.notifications.map((n) =>
+                n.id === notification.id ? { ...n, isRead: true } : n
+            )
+        }));
+        try {
+            await api.patch('/notifications', {
+                action: 'read_one',
+                id: notification.id,
+                notificationDocId: notification.notificationDocId || undefined
+            });
+        } catch {
+            // Keep optimistic state
+        }
+    },
+
+    markAllNotificationsRead: async () => {
+        const current = get().notifications;
+        if (current.length === 0) return;
+        const ids = current.map((n) => n.id).filter(Boolean);
+        set((state) => ({
+            notifications: state.notifications.map((n) => ({ ...n, isRead: true }))
+        }));
+        try {
+            await api.patch('/notifications', { action: 'read_all', ids });
+        } catch {
+            // Keep optimistic state
+        }
+    },
+
+    clearNotification: async (notification) => {
+        if (!notification?.id) return;
+        set((state) => ({
+            notifications: state.notifications.filter((n) => n.id !== notification.id)
+        }));
+        try {
+            await api.patch('/notifications', {
+                action: 'clear_one',
+                id: notification.id,
+                notificationDocId: notification.notificationDocId || undefined
+            });
+        } catch {
+            // Keep optimistic state
+        }
+    },
+
+    clearAllNotifications: async () => {
+        const current = get().notifications;
+        if (current.length === 0) return;
+        const ids = current.map((n) => n.id).filter(Boolean);
+        set({ notifications: [] });
+        try {
+            await api.patch('/notifications', { action: 'clear_all', ids });
+        } catch {
+            // Keep optimistic state
+        }
+    },
+
     invalidate: () => set({ lastFetchedAcademies: 0, lastFetchedNotifications: 0 })
 }));
 

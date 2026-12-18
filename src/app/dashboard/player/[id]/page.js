@@ -42,8 +42,18 @@ export default function PlayerTournamentDetailsPage() {
             ]);
 
             setTournament(tourRes.data);
+            const resolvedTourId = tourRes.data?._id;
             const regs = Array.isArray(regRes.data) ? regRes.data : [];
-            const myReg = regs.find(r => r.tournament && (r.tournament._id === params.id || r.tournament === params.id));
+            const myReg = regs.find((r) => {
+                if (!r.tournament) return false;
+                const rtId = r.tournament._id || r.tournament;
+                const rtSlug = r.tournament.slug;
+                return (
+                    (resolvedTourId && String(rtId) === String(resolvedTourId)) ||
+                    rtId === params.id ||
+                    (rtSlug && rtSlug === params.id)
+                );
+            });
             setMyTeam(myReg || null);
             setMatches(Array.isArray(matchRes.data) ? matchRes.data : []);
 
@@ -64,8 +74,9 @@ export default function PlayerTournamentDetailsPage() {
         fetchData(false);
 
         let eventSource = null;
+        const sseTourId = tournament?._id || params.id;
         if (typeof window !== 'undefined' && typeof EventSource !== 'undefined') {
-            eventSource = new EventSource(`/api/public/live/stream?tournamentId=${encodeURIComponent(params.id)}`);
+            eventSource = new EventSource(`/api/public/live/stream?tournamentId=${encodeURIComponent(sseTourId)}`);
             eventSource.onmessage = (event) => {
                 try {
                     const data = JSON.parse(event.data);
@@ -89,7 +100,7 @@ export default function PlayerTournamentDetailsPage() {
             document.removeEventListener('visibilitychange', handleVisibility);
             clearInterval(interval);
         };
-    }, [params.id, user, fetchData]);
+    }, [params.id, tournament?._id, user, fetchData]);
 
     // Filter matches for my team
     const myMatches = useMemo(() => {
@@ -245,7 +256,7 @@ export default function PlayerTournamentDetailsPage() {
             ) : tournament.status === 'Draft' ? (
                 <Card className="p-4 border-primary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <p className="text-sm text-text-muted">Registration is open for this tournament.</p>
-                    <Link href={`/tournaments/${params.id}/register`}>
+                    <Link href={`/tournaments/${tournament.slug || params.id}/register`}>
                         <Button size="sm">Register Now</Button>
                     </Link>
                 </Card>

@@ -27,7 +27,9 @@ const registrationSchema = mongoose.Schema({
     teamMembers: [{
         name: { type: String, required: true },
         email: { type: String },
-        phone: { type: String }
+        phone: { type: String },
+        dateOfBirth: { type: Date },
+        age: { type: Number }
     }],
     paymentStatus: {
         type: String,

@@ -6,13 +6,16 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
+import { dashboardPath } from '@/lib/routes';
 import Link from 'next/link';
 import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
 import { popup } from '@/store/usePopupStore';
+import { Tv } from 'lucide-react';
 
 export default function TournamentMatchesPage() {
     const params = useParams();
-    const { user } = useAuthStore();
+    const { user, activeTenantSlug } = useAuthStore();
+    const to = (subpath) => dashboardPath(subpath, user, activeTenantSlug);
     const { matches, getTournamentMatches, createMatch, assignReferee, deleteMatch, updateMatchStatus, isLoading } = useMatchStore();
     const [showCreateForm, setShowCreateForm] = useState(false);
     const [formData, setFormData] = useState({
@@ -126,15 +129,23 @@ export default function TournamentMatchesPage() {
                     <h2 className="text-2xl font-bold text-white">Matches</h2>
                     <p className="text-text-muted">Manage tournament matches</p>
                 </div>
-                {canManageMatches && (
-                    <Button
-                        onClick={() => setShowCreateForm(!showCreateForm)}
-                        disabled={!showCreateForm && registeredTeams.length < 2}
-                        title={registeredTeams.length < 2 ? 'Add and approve at least 2 teams before creating a match' : ''}
-                    >
-                        {showCreateForm ? 'Cancel' : '+ Create Match'}
-                    </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <Link href={to(`/live-tv?tournament=${encodeURIComponent(params.id)}`)} target="_blank" rel="noopener noreferrer">
+                        <Button variant="secondary" size="sm">
+                            <Tv className="w-4 h-4 mr-1.5 text-red-400" />
+                            Live TV Broadcast
+                        </Button>
+                    </Link>
+                    {canManageMatches && (
+                        <Button
+                            onClick={() => setShowCreateForm(!showCreateForm)}
+                            disabled={!showCreateForm && registeredTeams.length < 2}
+                            title={registeredTeams.length < 2 ? 'Add and approve at least 2 teams before creating a match' : ''}
+                        >
+                            {showCreateForm ? 'Cancel' : '+ Create Match'}
+                        </Button>
+                    )}
+                </div>
             </div>
 
             <DeleteConfirmationModal

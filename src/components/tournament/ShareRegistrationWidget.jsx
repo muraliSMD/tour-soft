@@ -6,7 +6,8 @@ import Button from '@/components/ui/Button';
 
 function buildShareData(tournamentId, tournament) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const url = `${origin}/register/${tournamentId}`;
+    const slugOrId = tournament?.slug || tournamentId;
+    const url = `${origin}/register/${slugOrId}`;
     const title = tournament?.title || 'Tournament Registration';
     const academyName = tournament?.academy?.name ? ` hosted by ${tournament.academy.name}` : '';
     const dateStr = tournament?.startDate

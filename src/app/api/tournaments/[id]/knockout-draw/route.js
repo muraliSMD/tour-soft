@@ -7,6 +7,7 @@ import KnockoutDraw from '@/models/KnockoutDraw';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
+import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 import {
     generateKnockoutDraw,
     insertPlayerIntoLastBye,
@@ -131,12 +132,14 @@ export async function GET(req, { params }) {
         await connectDB();
 
         const tenantCtx = await resolveTenantContext(req, user, { required: false });
-        const { id } = await params;
+        const { id: rawId } = await params;
 
-        const tournament = await Tournament.findById(id).lean();
-        if (!tournament) {
+        const tournamentDoc = await findTournamentByIdOrSlug(Tournament, rawId);
+        if (!tournamentDoc) {
             return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
         }
+        const tournament = tournamentDoc.toObject();
+        const id = String(tournament._id);
         if (user.role === 'admin') {
             assertTenantAccess(tournament, tenantCtx);
         }
@@ -218,10 +221,11 @@ export async function POST(req, { params }) {
         await connectDB();
 
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
-        const { id } = await params;
+        const { id: rawId } = await params;
 
-        const tournament = await Tournament.findById(id);
+        const tournament = await findTournamentByIdOrSlug(Tournament, rawId);
         assertTenantAccess(tournament, tenantCtx);
+        const id = String(tournament._id);
 
         const body = await req.json();
         const action = body?.action;

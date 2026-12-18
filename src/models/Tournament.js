@@ -20,6 +20,14 @@ const tournamentSchema = mongoose.Schema({
         type: String,
         required: [true, 'Please add a tournament title']
     },
+    slug: {
+        type: String,
+        unique: true,
+        sparse: true,
+        lowercase: true,
+        trim: true,
+        index: true
+    },
     game: {
         type: String,
         required: [true, 'Please select a game']
@@ -31,6 +39,30 @@ const tournamentSchema = mongoose.Schema({
     event: {
         type: String,
         required: false
+    },
+    ageCategory: {
+        type: String,
+        trim: true,
+        default: 'Open Age' // e.g. 'Open Age', 'U-9', 'U-11', 'U-13', 'U-15', 'U-17', 'U-19', 'Seniors (19+)', 'Veterans (35+)', 'Veterans (45+)'
+    },
+    ageCutoffDate: {
+        type: Date,
+        default: null
+    },
+    eligibilityCategory: {
+        type: String,
+        trim: true,
+        default: 'Open' // e.g. 'Open', 'Beginner', 'Non-Medalist', 'Beginner & Non-Medalist', 'Intermediate', 'Medalist', 'Advanced / Pro'
+    },
+    registrationScope: {
+        type: String,
+        enum: ['open', 'city', 'internal'],
+        default: 'open'
+    },
+    allowedCity: {
+        type: String,
+        trim: true,
+        default: ''
     },
     startDate: {
         type: Date
@@ -58,6 +90,32 @@ const tournamentSchema = mongoose.Schema({
 
 tournamentSchema.index({ tenantId: 1, status: 1 });
 tournamentSchema.index({ tenantId: 1, createdAt: -1 });
+
+// Auto-generate a unique URL slug from title on create or title change
+tournamentSchema.pre('save', async function () {
+    if (!this.title) return;
+    if (this.isModified('title') || !this.slug) {
+        const reserved = new Set(['create', 'community', 'new', 'edit']);
+        let base = String(this.title)
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9\s-]/g, '')
+            .replace(/\s+/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-|-$/g, '');
+        if (!base) base = 'tournament';
+        if (reserved.has(base)) base = `${base}-tournament`;
+
+        let candidate = base;
+        let suffix = 2;
+        const Model = this.constructor;
+        while (await Model.exists({ slug: candidate, _id: { $ne: this._id } })) {
+            candidate = `${base}-${suffix}`;
+            suffix += 1;
+        }
+        this.slug = candidate;
+    }
+});
 
 // Force re-compilation of the model to ensure new fields (startDate, endDate) are picked up
 // This fixes the issue where Next.js caches the old schema

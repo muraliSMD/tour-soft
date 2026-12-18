@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import useTournamentStore from '@/store/useTournamentStore';
 import useAuthStore from '@/store/useAuthStore';
 import Loader from '@/components/ui/Loader';
+import { BADMINTON_AGE_CATEGORIES, isAgeRestrictedCategory } from '@/lib/tournamentAge';
 
 const sports = [
   "Badminton"
@@ -32,6 +33,34 @@ const badmintonTournamentTypes = [
   "Consolation Tournament"
 ];
 
+const eligibilityCategories = [
+  "Open",
+  "Beginner",
+  "Non-Medalist",
+  "Beginner & Non-Medalist",
+  "Intermediate",
+  "Medalist",
+  "Advanced / Pro"
+];
+
+const registrationScopes = [
+  {
+    value: 'open',
+    label: 'Open to All',
+    desc: 'Players from any city or academy can register'
+  },
+  {
+    value: 'city',
+    label: 'City-Based',
+    desc: 'Only players from the specified city can register'
+  },
+  {
+    value: 'internal',
+    label: 'Internal (Members Only)',
+    desc: 'Only active members of this academy can register'
+  }
+];
+
 export default function CreateTournamentPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -45,6 +74,11 @@ export default function CreateTournamentPage() {
       game: 'Badminton',
       format: 'Knockout Tournament (Single Elimination)',
       event: '', // For badminton events
+      ageCategory: 'Open Age',
+      ageCutoffDate: '',
+      eligibilityCategory: 'Open',
+      registrationScope: 'open',
+      allowedCity: '',
       startDate: '',
       maxParticipants: 16,
       selectedAcademy: preSelectedAcademyId || ''
@@ -52,7 +86,20 @@ export default function CreateTournamentPage() {
 
   const [fieldErrors, setFieldErrors] = useState({});
 
-  const { title, game, format, event, startDate, maxParticipants, selectedAcademy } = formData;
+  const {
+      title,
+      game,
+      format,
+      event,
+      ageCategory,
+      ageCutoffDate,
+      eligibilityCategory,
+      registrationScope,
+      allowedCity,
+      startDate,
+      maxParticipants,
+      selectedAcademy
+  } = formData;
 
   // Get academies from user profile
   const userAcademies = user?.associatedAcademies || [];
@@ -93,6 +140,9 @@ export default function CreateTournamentPage() {
       if (!title.trim()) errs.title = 'Tournament name is required.';
       if (game === 'Badminton' && !event) errs.event = 'Please select a badminton event.';
       if (!format) errs.format = 'Please select a tournament type.';
+      if (registrationScope === 'city' && !allowedCity.trim()) {
+          errs.allowedCity = 'Please enter the city allowed to register for this tournament.';
+      }
       const parsedMax = Number(maxParticipants);
       if (!maxParticipants || Number.isNaN(parsedMax) || parsedMax < 2) {
           errs.maxParticipants = 'Max teams must be at least 2.';
@@ -101,14 +151,24 @@ export default function CreateTournamentPage() {
       if (Object.keys(errs).length > 0) return;
 
       const payload = { 
-          title: title.trim(), game, format, event, startDate, maxParticipants: parsedMax,
+          title: title.trim(),
+          game,
+          format,
+          event,
+          ageCategory,
+          ageCutoffDate: isAgeRestrictedCategory(ageCategory) && ageCutoffDate ? ageCutoffDate : null,
+          eligibilityCategory,
+          registrationScope,
+          allowedCity: registrationScope === 'city' ? allowedCity.trim() : '',
+          startDate,
+          maxParticipants: parsedMax,
           academy: effectiveAcademy || undefined
       };
 
       const newTournament = await createTournament(payload);
       
       if (newTournament) {
-          router.push(`/dashboard/tournaments/${newTournament._id}`);
+          router.push(`/dashboard/tournaments/${newTournament.slug || newTournament._id}`);
       }
   };
 
@@ -206,22 +266,154 @@ export default function CreateTournamentPage() {
               </div>
              </div>
              
-             {/* Tournament Format */}
-             <div>
-                  <label className="block text-sm font-medium text-text-muted mb-1.5">
-                    Tournament Type
-                  </label>
-                  <select 
-                    name="format"
-                    value={format}
-                    onChange={onChange}
-                    className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder-text-muted/50"
-                  >
-                      {badmintonTournamentTypes.map(type => (
-                        <option key={type} value={type}>{type}</option>
-                      ))}
-                  </select>
-             </div>
+              {/* Tournament Format */}
+              <div>
+                   <label className="block text-sm font-medium text-text-muted mb-1.5">
+                     Tournament Type
+                   </label>
+                   <select 
+                     name="format"
+                     value={format}
+                     onChange={onChange}
+                     className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder-text-muted/50"
+                   >
+                       {badmintonTournamentTypes.map(type => (
+                         <option key={type} value={type}>{type}</option>
+                       ))}
+                   </select>
+              </div>
+
+              {/* Age Category & Player Level */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                   <div>
+                        <label className="block text-sm font-medium text-text-muted mb-1.5">
+                          Age Category (e.g. U-15, U-17)
+                        </label>
+                        <select
+                          name="ageCategory"
+                          value={ageCategory}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormData((prev) => ({
+                              ...prev,
+                              ageCategory: val,
+                              ageCutoffDate: isAgeRestrictedCategory(val) ? prev.ageCutoffDate : ''
+                            }));
+                          }}
+                          className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
+                        >
+                          {BADMINTON_AGE_CATEGORIES.map((cat) => (
+                            <option key={cat.value} value={cat.value}>
+                              {cat.label}
+                            </option>
+                          ))}
+                        </select>
+                   </div>
+
+                   <div>
+                        <label className="block text-sm font-medium text-text-muted mb-1.5">
+                          Player Level / Eligibility Category
+                        </label>
+                        <select
+                          name="eligibilityCategory"
+                          value={eligibilityCategory}
+                          onChange={onChange}
+                          className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
+                        >
+                          {eligibilityCategories.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat === 'Open' ? 'Open Tournament (All Levels)' : cat}
+                            </option>
+                          ))}
+                        </select>
+                   </div>
+              </div>
+
+              {isAgeRestrictedCategory(ageCategory) && (
+                <div className="p-4 rounded-xl bg-primary/5 border border-primary/25 space-y-2">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                    <div>
+                      <label className="block text-sm font-medium text-text-muted mb-1.5">
+                        Age Cutoff Reference Date <span className="text-xs opacity-75">(Optional)</span>
+                      </label>
+                      <input
+                        type="date"
+                        name="ageCutoffDate"
+                        value={ageCutoffDate}
+                        onChange={onChange}
+                        className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                      />
+                    </div>
+                    <p className="text-xs text-text-muted pb-1">
+                      Only players eligible for <strong className="text-primary">{ageCategory}</strong> on{' '}
+                      {ageCutoffDate ? new Date(ageCutoffDate).toLocaleDateString() : 'the tournament start date'} will be able to register.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Registration Access Scope */}
+              <div className="space-y-3">
+                   <label className="block text-sm font-medium text-text-muted">
+                     Who Can Register?
+                   </label>
+                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                     {registrationScopes.map((scope) => {
+                       const active = registrationScope === scope.value;
+                       return (
+                         <button
+                           key={scope.value}
+                           type="button"
+                           onClick={() => {
+                             setFormData((prev) => ({
+                               ...prev,
+                               registrationScope: scope.value,
+                               allowedCity: scope.value === 'city' ? prev.allowedCity : ''
+                             }));
+                             if (fieldErrors.allowedCity) {
+                               setFieldErrors((prev) => ({ ...prev, allowedCity: '' }));
+                             }
+                           }}
+                           className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                             active
+                               ? 'bg-primary/15 border-primary text-white shadow-sm shadow-primary/20'
+                               : 'bg-surface-highlight/60 border-white/10 text-text-muted hover:border-white/25 hover:text-white'
+                           }`}
+                         >
+                           <div className={`text-sm font-bold ${active ? 'text-primary' : 'text-white'}`}>
+                             {scope.label}
+                           </div>
+                           <div className="text-[11px] text-text-muted mt-1 leading-snug">
+                             {scope.desc}
+                           </div>
+                         </button>
+                       );
+                     })}
+                   </div>
+
+                   {registrationScope === 'city' && (
+                     <div className="pt-1">
+                       <Input
+                         label="Allowed City *"
+                         name="allowedCity"
+                         value={allowedCity}
+                         onChange={onChange}
+                         placeholder="e.g. Bengaluru, Chennai, Hyderabad"
+                         error={fieldErrors.allowedCity}
+                         required
+                       />
+                       <p className="mt-1 text-xs text-text-muted">
+                         Only players registering from this city will be allowed to join.
+                       </p>
+                     </div>
+                   )}
+
+                   {registrationScope === 'internal' && (
+                     <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-300">
+                       Internal Tournament: Only active members of this academy will be able to register.
+                     </div>
+                   )}
+              </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Input 

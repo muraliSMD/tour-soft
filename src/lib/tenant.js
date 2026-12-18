@@ -109,6 +109,13 @@ export async function resolveTenantContext(req, user, options = {}) {
             return { tenantId: null, academy: null, isPlatformOwner: false };
         }
 
+        if (academy && academy.isActive === false) {
+            throw new TenantError(
+                'Your academy tenant is currently deactivated. Please renew your subscription or contact the super admin.',
+                403
+            );
+        }
+
         // Prevent cross-tenant access if an explicit academy was passed
         if (explicitAcademyId && academy && academy._id.toString() !== explicitAcademyId.toString()) {
             throw new TenantError('Forbidden: cross-tenant academy access denied.', 403);

@@ -89,6 +89,24 @@ const academySchema = mongoose.Schema({
         type: Boolean,
         default: false
     },
+    isActive: {
+        type: Boolean,
+        default: true,
+        index: true
+    },
+    deactivatedAt: {
+        type: Date,
+        default: null
+    },
+    deactivatedReason: {
+        type: String,
+        trim: true,
+        default: ''
+    },
+    activatedAt: {
+        type: Date,
+        default: null
+    },
     // Server-managed subscription state (never editable via public/admin PUT /api/academies/[id])
     subscription: {
         plan: {
@@ -111,12 +129,26 @@ const academySchema = mongoose.Schema({
         },
         provider: {
             type: String,
-            enum: ['none', 'razorpay', 'stripe'],
+            enum: ['none', 'razorpay', 'stripe', 'manual'],
             default: 'none'
         },
         providerCustomerId: { type: String, default: null },
         providerSubscriptionId: { type: String, default: null },
-        lastPaymentId: { type: String, default: null }
+        lastPaymentId: { type: String, default: null },
+        manuallyActivatedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            default: null
+        },
+        manuallyActivatedAt: {
+            type: Date,
+            default: null
+        },
+        manualNotes: {
+            type: String,
+            trim: true,
+            default: ''
+        }
     }
 }, {
     timestamps: true,
@@ -140,5 +172,9 @@ academySchema.virtual('tournaments', {
     foreignField: 'academy',
     justOne: false
 });
+
+if (process.env.NODE_ENV === 'development' && mongoose.models.Academy) {
+    delete mongoose.models.Academy;
+}
 
 module.exports = mongoose.models.Academy || mongoose.model('Academy', academySchema);

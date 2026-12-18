@@ -2,20 +2,26 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Registration from '@/models/Registration';
 import Tournament from '@/models/Tournament';
+import Member from '@/models/Member';
 import PlayerProfile from '@/models/PlayerProfile';
 import User from '@/models/User';
+import Notification from '@/models/Notification';
 import { protect } from '@/lib/auth';
+import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
+import { isAgeRestrictedCategory, validatePlayerAgeForCategory } from '@/lib/tournamentAge';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 
 export async function POST(req, { params }) {
     try {
         const user = await protect(req);
         await connectDB();
         
-        const { id: tournamentId } = await params;
-        const tournament = await Tournament.findById(tournamentId);
+        const { id: rawTournamentId } = await params;
+        const tournament = await findTournamentByIdOrSlug(Tournament, rawTournamentId);
         if (!tournament) {
             return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
         }
+        const tournamentId = String(tournament._id);
 
         if (tournament.status !== 'Draft') {
             return NextResponse.json(
@@ -41,21 +47,117 @@ export async function POST(req, { params }) {
         const body = await req.json();
         const { teamName, teamMembers, city } = body;
 
+        // Enforce registration scope rules (City-Based & Internal Members-Only)
+        if (tournament.registrationScope === 'city' && tournament.allowedCity) {
+            const requiredCity = tournament.allowedCity.trim();
+            const submittedCity = (typeof city === 'string' ? city.trim() : '') || (user.city || '').trim();
+            if (!submittedCity) {
+                return NextResponse.json(
+                    { message: `This is a city-based tournament for ${requiredCity} only. Please enter your city to register.` },
+                    { status: 400 }
+                );
+            }
+            if (submittedCity.toLowerCase() !== requiredCity.toLowerCase()) {
+                return NextResponse.json(
+                    { message: `This is a city-based tournament restricted to ${requiredCity} players only.` },
+                    { status: 403 }
+                );
+            }
+        } else if (tournament.registrationScope === 'internal') {
+            const isStaffOrSameTenant =
+                user.role === 'owner' ||
+                (user.tenantId && tournament.tenantId && user.tenantId === tournament.tenantId) ||
+                (tournament.academy && Array.isArray(user.associatedAcademies) && user.associatedAcademies.some(
+                    (a) => String(a.academy?._id || a.academy) === String(tournament.academy)
+                ));
+
+            let isAcademyMember = Boolean(isStaffOrSameTenant);
+
+            if (!isAcademyMember && tournament.tenantId) {
+                const memberOrConditions = [];
+                if (user.email) {
+                    memberOrConditions.push({
+                        email: { $regex: new RegExp(`^${user.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+                    });
+                }
+                if (user.phone && String(user.phone).trim()) {
+                    memberOrConditions.push({ phone: String(user.phone).trim() });
+                }
+
+                if (memberOrConditions.length > 0) {
+                    const matchedMember = await Member.exists({
+                        tenantId: tournament.tenantId,
+                        status: 'active',
+                        $or: memberOrConditions
+                    });
+                    if (matchedMember) isAcademyMember = true;
+                }
+
+                if (!isAcademyMember) {
+                    const profileQuery = {
+                        user: user._id,
+                        $or: [
+                            { tenantId: tournament.tenantId },
+                            ...(tournament.academy ? [{ academy: tournament.academy }] : [])
+                        ]
+                    };
+                    const matchedProfile = await PlayerProfile.exists(profileQuery);
+                    if (matchedProfile) isAcademyMember = true;
+                }
+            }
+
+            if (!isAcademyMember) {
+                return NextResponse.json(
+                    { message: 'This is an internal tournament exclusively for members of the hosting academy. Only academy members can register.' },
+                    { status: 403 }
+                );
+            }
+        }
+
         const cleanTeamName = typeof teamName === 'string' ? teamName.trim() : '';
         if (!cleanTeamName || !teamMembers || !Array.isArray(teamMembers) || teamMembers.length === 0) {
             return NextResponse.json({ message: 'Please provide all required fields' }, { status: 400 });
         }
 
         const normalizedMembers = teamMembers
-            .map((m) => ({
-                name: typeof m?.name === 'string' ? m.name.trim() : '',
-                email: typeof m?.email === 'string' ? m.email.trim().toLowerCase() : '',
-                phone: typeof m?.phone === 'string' ? m.phone.trim() : ''
-            }))
+            .map((m) => {
+                const rawDob = m?.dateOfBirth ? new Date(m.dateOfBirth) : null;
+                const validDob = rawDob && !Number.isNaN(rawDob.getTime()) ? rawDob : undefined;
+                const rawAge = m?.age !== undefined && m?.age !== '' && m?.age !== null ? Number(m.age) : undefined;
+                return {
+                    name: typeof m?.name === 'string' ? m.name.trim() : '',
+                    email: typeof m?.email === 'string' ? m.email.trim().toLowerCase() : '',
+                    phone: typeof m?.phone === 'string' ? m.phone.trim() : '',
+                    ...(validDob ? { dateOfBirth: validDob } : {}),
+                    ...(Number.isFinite(rawAge) ? { age: Math.floor(rawAge) } : {})
+                };
+            })
             .filter((m) => m.name.length > 0);
 
         if (normalizedMembers.length === 0) {
             return NextResponse.json({ message: 'At least one player name is required' }, { status: 400 });
+        }
+
+        // Enforce Age Category eligibility (e.g. U-15, U-17, U-19, Veterans 35+)
+        if (isAgeRestrictedCategory(tournament.ageCategory)) {
+            const refDate = tournament.ageCutoffDate || tournament.startDate || new Date();
+            for (const m of normalizedMembers) {
+                const ageCheck = validatePlayerAgeForCategory({
+                    dob: m.dateOfBirth,
+                    age: m.age,
+                    ageCategory: tournament.ageCategory,
+                    referenceDate: refDate
+                });
+                if (!ageCheck.valid) {
+                    return NextResponse.json(
+                        { message: `${m.name}: ${ageCheck.message}` },
+                        { status: 400 }
+                    );
+                }
+                if (ageCheck.age !== null) {
+                    m.age = ageCheck.age;
+                }
+            }
         }
 
         // Ensure partner email (if provided) is not the same as the lead player's email
@@ -162,6 +264,26 @@ export async function POST(req, { params }) {
             }
         } catch (syncErr) {
             console.warn('Partner PlayerProfile sync skipped:', syncErr.message);
+        }
+
+        // Notify ONLY that particular tournament's admin dynamically
+        try {
+            const tKey = tournament.slug || tournament._id;
+            if (tournament.user) {
+                await Notification.create({
+                    type: 'tournament_registration',
+                    title: 'New Team Registration',
+                    message: `${cleanTeamName} registered for ${tournament.title}`,
+                    href: `/dashboard/tournaments/${tKey}/registrations`,
+                    targetUsers: [tournament.user],
+                    targetTenantId: tournament.tenantId || null,
+                    tournamentId: tournament._id,
+                    dedupeKey: `reg-${registration._id}`
+                });
+            }
+            emitLiveUpdate({ type: 'registration-created', tournamentId: tournament._id });
+        } catch (notifErr) {
+            console.warn('Registration notification skipped:', notifErr.message);
         }
 
         return NextResponse.json(registration, { status: 201 });

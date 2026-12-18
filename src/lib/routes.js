@@ -15,6 +15,7 @@ export const RESERVED_SLUGS = new Set([
     'contact',
     'badminton',
     'news',
+    'live',
     'gameplayer',
     'platform',
     '_next',
@@ -38,6 +39,14 @@ export function getPlayerSlug(name = '') {
     const base = toSlug(name);
     if (!base) return 'player';
     return RESERVED_SLUGS.has(base) ? `${base}-player` : base;
+}
+
+/**
+ * Return the URL segment for a tournament: prefers its SEO slug, falls back to _id.
+ */
+export function tournamentUrlKey(tournament) {
+    if (!tournament) return '';
+    return tournament.slug || tournament._id || '';
 }
 
 /**

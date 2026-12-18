@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import useAuthStore from '@/store/useAuthStore';
 import useTournamentStore from '@/store/useTournamentStore';
 import { popup } from '@/store/usePopupStore';
+import { BADMINTON_AGE_CATEGORIES, isAgeRestrictedCategory } from '@/lib/tournamentAge';
 
 export default function TournamentSettingsPage() {
     const params = useParams();
@@ -94,11 +95,26 @@ const badmintonTournamentTypes = [
   "Consolation Tournament"
 ];
 
+const eligibilityCategories = [
+  "Open",
+  "Beginner",
+  "Non-Medalist",
+  "Beginner & Non-Medalist",
+  "Intermediate",
+  "Medalist",
+  "Advanced / Pro"
+];
+
 function UpdateTournamentForm({ tournamentId }) {
     const { getTournament, activeTournament, updateTournament, isLoading } = useTournamentStore();
     const [formData, setFormData] = React.useState({
         title: '',
         format: '',
+        ageCategory: 'Open Age',
+        ageCutoffDate: '',
+        eligibilityCategory: 'Open',
+        registrationScope: 'open',
+        allowedCity: '',
         startDate: '',
         maxParticipants: 16
     });
@@ -111,16 +127,24 @@ function UpdateTournamentForm({ tournamentId }) {
             setFormData({
                 title: activeTournament.title || activeTournament.name || '',
                 format: activeTournament.format || 'Knockout Tournament (Single Elimination)',
+                ageCategory: activeTournament.ageCategory || 'Open Age',
+                ageCutoffDate: activeTournament.ageCutoffDate
+                    ? new Date(activeTournament.ageCutoffDate).toISOString().split('T')[0]
+                    : '',
+                eligibilityCategory: activeTournament.eligibilityCategory || 'Open',
+                registrationScope: activeTournament.registrationScope || 'open',
+                allowedCity: activeTournament.allowedCity || '',
                 startDate: activeTournament.startDate || '',
                 maxParticipants: activeTournament.maxParticipants || 16
             });
         }
-    }, [activeTournament, tournamentId]);
+    }, [activeTournament, tournamentId, getTournament]);
 
     const isValid =
         formData.title.trim().length > 0 &&
         Boolean(formData.format) &&
-        Number(formData.maxParticipants) >= 2;
+        Number(formData.maxParticipants) >= 2 &&
+        (formData.registrationScope !== 'city' || formData.allowedCity.trim().length > 0);
 
     const handleUpdate = async () => {
         if (!isValid || isLoading) return;
@@ -128,6 +152,8 @@ function UpdateTournamentForm({ tournamentId }) {
             await updateTournament(tournamentId, {
                 ...formData,
                 title: formData.title.trim(),
+                ageCutoffDate: isAgeRestrictedCategory(formData.ageCategory) && formData.ageCutoffDate ? formData.ageCutoffDate : null,
+                allowedCity: formData.registrationScope === 'city' ? formData.allowedCity.trim() : '',
                 maxParticipants: Number(formData.maxParticipants)
             });
             setMessage({ text: 'Settings updated successfully.', isError: false });
@@ -168,6 +194,94 @@ function UpdateTournamentForm({ tournamentId }) {
                         <option key={type} value={type}>{type}</option>
                       ))}
                   </select>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-text-muted mb-1.5">
+                      Age Category
+                    </label>
+                    <select
+                      value={formData.ageCategory}
+                      onChange={(e) => setFormData({
+                        ...formData,
+                        ageCategory: e.target.value,
+                        ageCutoffDate: isAgeRestrictedCategory(e.target.value) ? formData.ageCutoffDate : ''
+                      })}
+                      className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                    >
+                      {BADMINTON_AGE_CATEGORIES.map((cat) => (
+                        <option key={cat.value} value={cat.value}>{cat.label}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-text-muted mb-1.5">
+                      Player Level
+                    </label>
+                    <select
+                      value={formData.eligibilityCategory}
+                      onChange={(e) => setFormData({ ...formData, eligibilityCategory: e.target.value })}
+                      className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                    >
+                      {eligibilityCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat === 'Open' ? 'Open Tournament (All Levels)' : cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {isAgeRestrictedCategory(formData.ageCategory) && (
+                  <div>
+                    <label className="block text-sm font-medium text-text-muted mb-1.5">
+                      Age Cutoff Date (Optional)
+                    </label>
+                    <input
+                      type="date"
+                      value={formData.ageCutoffDate}
+                      onChange={(e) => setFormData({ ...formData, ageCutoffDate: e.target.value })}
+                      className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-text-muted mb-1.5">
+                      Registration Access
+                    </label>
+                    <select
+                      value={formData.registrationScope}
+                      onChange={(e) => setFormData({
+                        ...formData,
+                        registrationScope: e.target.value,
+                        allowedCity: e.target.value === 'city' ? formData.allowedCity : ''
+                      })}
+                      className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                    >
+                      <option value="open">Open to All</option>
+                      <option value="city">City-Based</option>
+                      <option value="internal">Internal (Members Only)</option>
+                    </select>
+                  </div>
+
+                  {formData.registrationScope === 'city' && (
+                    <div>
+                      <label className="block text-sm font-medium text-text-muted mb-1.5">
+                        Allowed City *
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.allowedCity}
+                        onChange={(e) => setFormData({ ...formData, allowedCity: e.target.value })}
+                        placeholder="e.g. Bengaluru"
+                        className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

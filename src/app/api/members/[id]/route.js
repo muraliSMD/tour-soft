@@ -3,6 +3,9 @@ import connectDB from '@/lib/db';
 import Member from '@/models/Member';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+import { findModelByIdOrSlug } from '@/lib/slugs';
+
+const MEMBER_RESERVED_SLUGS = new Set(['add', 'attendance', 'new', 'edit']);
 
 export async function GET(req, { params }) {
     try {
@@ -12,7 +15,13 @@ export async function GET(req, { params }) {
         
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
-        const member = await Member.findById(id);
+        const scopeFilter = tenantCtx.tenantId ? { tenantId: tenantCtx.tenantId } : {};
+        const member = await findModelByIdOrSlug(Member, id, {
+            scopeFilter,
+            scopeKey: 'tenantId',
+            reserved: MEMBER_RESERVED_SLUGS,
+            fallback: 'member'
+        });
 
         assertTenantAccess(member, tenantCtx);
         return NextResponse.json(member);
@@ -31,7 +40,13 @@ export async function PUT(req, { params }) {
         
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
-        const member = await Member.findById(id);
+        const scopeFilter = tenantCtx.tenantId ? { tenantId: tenantCtx.tenantId } : {};
+        const member = await findModelByIdOrSlug(Member, id, {
+            scopeFilter,
+            scopeKey: 'tenantId',
+            reserved: MEMBER_RESERVED_SLUGS,
+            fallback: 'member'
+        });
 
         assertTenantAccess(member, tenantCtx);
 
@@ -71,7 +86,13 @@ export async function DELETE(req, { params }) {
         
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
-        const member = await Member.findById(id);
+        const scopeFilter = tenantCtx.tenantId ? { tenantId: tenantCtx.tenantId } : {};
+        const member = await findModelByIdOrSlug(Member, id, {
+            scopeFilter,
+            scopeKey: 'tenantId',
+            reserved: MEMBER_RESERVED_SLUGS,
+            fallback: 'member'
+        });
 
         assertTenantAccess(member, tenantCtx);
         

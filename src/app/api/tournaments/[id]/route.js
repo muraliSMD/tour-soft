@@ -6,7 +6,7 @@ import Registration from '@/models/Registration';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
-import mongoose from 'mongoose';
+import { findTournamentByIdOrSlug, generateUniqueTournamentSlug } from '@/lib/tournamentSlug';
 
 // Ensure models are registered
 import '@/models/Academy'; // Ensure Academy model is registered for populate
@@ -19,11 +19,7 @@ export async function GET(req, { params }) {
         
         const { id } = await params;
 
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return NextResponse.json({ message: 'Invalid tournament ID format' }, { status: 400 });
-        }
-        
-        const tournament = await Tournament.findById(id).populate('academy');
+        const tournament = await findTournamentByIdOrSlug(Tournament, id, { populate: 'academy' });
 
         if (!tournament) {
             return NextResponse.json({ success: false, message: 'Tournament not found' }, { status: 404 });
@@ -45,7 +41,7 @@ export async function PUT(req, { params }) {
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         
-        let tournament = await Tournament.findById(id);
+        let tournament = await findTournamentByIdOrSlug(Tournament, id);
 
         assertTenantAccess(tournament, tenantCtx);
 
@@ -53,24 +49,69 @@ export async function PUT(req, { params }) {
         console.log('PUT Body:', body);
         
         // Destructure only allowed fields to update
-        const { title, format, maxParticipants, startDate, endDate, status } = body;
+        const {
+            title,
+            format,
+            maxParticipants,
+            startDate,
+            endDate,
+            status,
+            ageCategory,
+            ageCutoffDate,
+            eligibilityCategory,
+            registrationScope,
+            allowedCity
+        } = body;
         
         const updateData = {};
-        if (title) updateData.title = title;
+        if (title) {
+            updateData.title = title;
+            if (title.trim() !== tournament.title) {
+                updateData.slug = await generateUniqueTournamentSlug(Tournament, title, tournament._id);
+            }
+        }
         if (format) updateData.format = format;
         if (maxParticipants) updateData.maxParticipants = maxParticipants;
         if (startDate) updateData.startDate = startDate;
         if (endDate) updateData.endDate = endDate;
         if (status) updateData.status = status;
+        if (ageCategory !== undefined) {
+            updateData.ageCategory = String(ageCategory).trim() || 'Open Age';
+            if (updateData.ageCategory === 'Open Age') {
+                updateData.ageCutoffDate = null;
+            }
+        }
+        if (ageCutoffDate !== undefined && updateData.ageCategory !== 'Open Age') {
+            if (!ageCutoffDate) {
+                updateData.ageCutoffDate = null;
+            } else {
+                const parsedCutoff = new Date(ageCutoffDate);
+                if (!Number.isNaN(parsedCutoff.getTime())) {
+                    updateData.ageCutoffDate = parsedCutoff;
+                }
+            }
+        }
+        if (eligibilityCategory !== undefined) {
+            updateData.eligibilityCategory = String(eligibilityCategory).trim() || 'Open';
+        }
+        if (registrationScope !== undefined && ['open', 'city', 'internal'].includes(registrationScope)) {
+            updateData.registrationScope = registrationScope;
+            if (registrationScope !== 'city') {
+                updateData.allowedCity = '';
+            }
+        }
+        if (allowedCity !== undefined && (updateData.registrationScope === 'city' || (!updateData.registrationScope && tournament.registrationScope === 'city'))) {
+            updateData.allowedCity = String(allowedCity).trim();
+        }
 
         console.log('UpdateData constructed:', updateData);
 
-        tournament = await Tournament.findByIdAndUpdate(id, updateData, {
+        tournament = await Tournament.findByIdAndUpdate(tournament._id, updateData, {
             new: true,
             runValidators: true
         }).populate('academy');
 
-        emitLiveUpdate({ type: 'tournament-updated', tournamentId: id });
+        emitLiveUpdate({ type: 'tournament-updated', tournamentId: String(tournament._id) });
 
         return NextResponse.json({ success: true, data: tournament });
     } catch (error) {
@@ -95,13 +136,13 @@ export async function DELETE(req, { params }) {
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
         const { id } = await params;
         
-        const tournament = await Tournament.findById(id);
+        const tournament = await findTournamentByIdOrSlug(Tournament, id);
 
         assertTenantAccess(tournament, tenantCtx);
 
         // Cascade Delete
-        await Match.deleteMany({ tournament: id, tenantId: tournament.tenantId });
-        await Registration.deleteMany({ tournament: id, tenantId: tournament.tenantId });
+        await Match.deleteMany({ tournament: tournament._id, tenantId: tournament.tenantId });
+        await Registration.deleteMany({ tournament: tournament._id, tenantId: tournament.tenantId });
         await tournament.deleteOne();
 
         return NextResponse.json({ message: 'Tournament deleted successfully' });

@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Tournament from '@/models/Tournament';
 import Registration from '@/models/Registration';
 import Match from '@/models/Match';
+import { ensureTournamentSlugs } from '@/lib/tournamentSlug';
 import '@/models/Academy';
 
 // GET /api/public/tournaments
@@ -25,7 +26,7 @@ export async function GET(req) {
         }
 
         let dbQuery = Tournament.find(query)
-            .select('title game format event status startDate endDate maxParticipants academy tenantId createdAt')
+            .select('title slug game format event ageCategory ageCutoffDate eligibilityCategory registrationScope allowedCity status startDate endDate maxParticipants academy tenantId createdAt')
             .populate('academy', 'name slug location logo')
             .sort({ createdAt: -1 });
 
@@ -34,6 +35,7 @@ export async function GET(req) {
         }
 
         const tournaments = await dbQuery.lean();
+        await ensureTournamentSlugs(Tournament, tournaments);
 
         if (tournaments.length === 0) {
             return NextResponse.json([]);

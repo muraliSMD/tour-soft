@@ -156,7 +156,7 @@ export default function HomeTournamentsSection() {
                                                     </p>
                                                 )}
                                             </div>
-                                            <Link href={`/tournaments/${t._id}`} className="shrink-0">
+                                            <Link href={`/tournaments/${t.slug || t._id}`} className="shrink-0">
                                                 <Button size="sm">
                                                     Full Scoreboard &amp; Bracket
                                                     <ArrowRight className="w-4 h-4 ml-1.5" />
@@ -345,6 +345,7 @@ export default function HomeTournamentsSection() {
                                                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-secondary/15 text-secondary border border-secondary/30">
                                                     {tournament.game}
                                                     {tournament.event ? ` • ${tournament.event}` : ''}
+                                                    {tournament.ageCategory && tournament.ageCategory !== 'Open Age' ? ` • ${tournament.ageCategory}` : ''}
                                                 </span>
                                                 <span
                                                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide ${
@@ -406,20 +407,20 @@ export default function HomeTournamentsSection() {
                                         <div className="flex flex-col sm:flex-row gap-2.5 pt-3 border-t border-white/10">
                                             {isOpen && !isFull ? (
                                                 <>
-                                                    <Link href={`/tournaments/${tournament._id}/register`} className="flex-1">
+                                                    <Link href={`/tournaments/${tournament.slug || tournament._id}/register`} className="flex-1">
                                                         <Button size="sm" className="w-full">
                                                             <UserPlus className="w-4 h-4 mr-1.5" />
                                                             Register as Player
                                                         </Button>
                                                     </Link>
-                                                    <Link href={`/tournaments/${tournament._id}`}>
+                                                    <Link href={`/tournaments/${tournament.slug || tournament._id}`}>
                                                         <Button variant="secondary" size="sm" className="w-full sm:w-auto">
                                                             Details
                                                         </Button>
                                                     </Link>
                                                 </>
                                             ) : (
-                                                <Link href={`/tournaments/${tournament._id}`} className="w-full">
+                                                <Link href={`/tournaments/${tournament.slug || tournament._id}`} className="w-full">
                                                     <Button variant={isLive ? 'primary' : 'secondary'} size="sm" className="w-full">
                                                         {isFull && isOpen
                                                             ? 'Slots Full • View Details'

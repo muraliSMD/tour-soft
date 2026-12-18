@@ -37,14 +37,26 @@ export async function POST(req) {
             } else if (user.role === 'admin' || user.role === 'referee') {
                 let academy = null;
                 if (tenantId) {
-                    academy = await Academy.findOne({ tenantId }).select('tenantId slug');
+                    academy = await Academy.findOne({ tenantId }).select('name tenantId slug isActive deactivatedReason');
                 } else if (user.associatedAcademies?.length > 0) {
-                    academy = await Academy.findById(user.associatedAcademies[0].academy).select('tenantId slug');
+                    academy = await Academy.findById(user.associatedAcademies[0].academy).select('name tenantId slug isActive deactivatedReason');
                     if (academy?.tenantId) {
                         tenantId = academy.tenantId;
                         await User.updateOne({ _id: user._id }, { $set: { tenantId } });
                         user.tenantId = tenantId;
                     }
+                }
+                if (academy && academy.isActive === false) {
+                    const reasonText = academy.deactivatedReason
+                        ? ` (${academy.deactivatedReason})`
+                        : '';
+                    return NextResponse.json(
+                        {
+                            code: 'TENANT_DEACTIVATED',
+                            message: `Your academy "${academy.name}" is currently deactivated${reasonText}. Please renew your subscription or contact the super admin.`
+                        },
+                        { status: 403 }
+                    );
                 }
                 academySlug = academy?.slug || null;
             } else if (user.role === 'owner') {

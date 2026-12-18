@@ -194,7 +194,7 @@ export default function PlayerDashboardPage() {
                         </div>
                         <div className="flex flex-wrap gap-2">
                             {activeRegisteredTournaments.map((reg) => (
-                                <Link key={reg._id} href={`/dashboard/player/${reg.tournament._id}`}>
+                                <Link key={reg._id} href={`/dashboard/player/${reg.tournament.slug || reg.tournament._id}`}>
                                     <Button size="sm">
                                         <GitBranch className="w-4 h-4 mr-1.5" />
                                         {reg.tournament.title}
@@ -219,7 +219,7 @@ export default function PlayerDashboardPage() {
                                     return (
                                         <Link
                                             key={m._id}
-                                            href={`/dashboard/player/${m.tournamentInfo?._id}`}
+                                            href={`/dashboard/player/${m.tournamentInfo?.slug || m.tournamentInfo?._id}`}
                                             className={`block p-4 rounded-xl bg-background/70 border transition-all hover:border-primary/50 ${
                                                 isLive ? 'border-red-500/40' : 'border-white/10'
                                             }`}
@@ -328,7 +328,7 @@ export default function PlayerDashboardPage() {
                                         </div>
                                     </div>
                                 </div>
-                                <Link href={`/dashboard/player/${t._id}`} className="w-full">
+                                <Link href={`/dashboard/player/${t.slug || t._id}`} className="w-full">
                                     <Button size="sm" className="w-full justify-center">
                                         View Live Matches, Pools &amp; Brackets
                                     </Button>
@@ -381,7 +381,7 @@ export default function PlayerDashboardPage() {
                                             </div>
                                             <div className="flex items-center gap-1.5">
                                                 <Award size={13} className="text-secondary" />
-                                                <span>{t.game} · {t.event || t.format}</span>
+                                                <span>{t.game} · {t.event || t.format}{t.ageCategory && t.ageCategory !== 'Open Age' ? ` · ${t.ageCategory}` : ''}</span>
                                             </div>
                                             <div className="flex items-center gap-1.5">
                                                 <Calendar size={13} />
@@ -392,22 +392,22 @@ export default function PlayerDashboardPage() {
 
                                     <div className="flex items-center gap-2 pt-2 border-t border-white/5">
                                         {isJoined ? (
-                                            <Link href={`/dashboard/player/${t._id}`} className="w-full">
+                                            <Link href={`/dashboard/player/${t.slug || t._id}`} className="w-full">
                                                 <Button size="sm" variant="secondary" className="w-full justify-center">
                                                     Registered ✓ · View Matches
                                                 </Button>
                                             </Link>
                                         ) : isOpen ? (
                                             <>
-                                                <Link href={`/tournaments/${t._id}/register`} className="flex-1">
+                                                <Link href={`/tournaments/${t.slug || t._id}/register`} className="flex-1">
                                                     <Button size="sm" className="w-full justify-center">Register</Button>
                                                 </Link>
-                                                <Link href={`/dashboard/player/${t._id}`}>
+                                                <Link href={`/dashboard/player/${t.slug || t._id}`}>
                                                     <Button size="sm" variant="secondary">Details</Button>
                                                 </Link>
                                             </>
                                         ) : (
-                                            <Link href={`/dashboard/player/${t._id}`} className="w-full">
+                                            <Link href={`/dashboard/player/${t.slug || t._id}`} className="w-full">
                                                 <Button size="sm" variant="secondary" className="w-full justify-center">
                                                     View Live Matches &amp; Brackets
                                                 </Button>
@@ -431,7 +431,7 @@ export default function PlayerDashboardPage() {
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {registrations.filter((reg) => reg.tournament).map((reg) => (
-                            <Link key={reg._id} href={`/dashboard/player/${reg.tournament._id}`}>
+                            <Link key={reg._id} href={`/dashboard/player/${reg.tournament.slug || reg.tournament._id}`}>
                                 <Card className="p-5 hover:border-primary/50 transition-colors cursor-pointer h-full flex flex-col justify-between gap-3">
                                     <div>
                                         <div className="flex items-start justify-between gap-2 mb-2">

@@ -1,30 +1,33 @@
 import { NextResponse } from 'next/server';
-import mongoose from 'mongoose';
 import connectDB from '@/lib/db';
 import PlayerProfile from '@/models/PlayerProfile';
 import '@/models/Academy';
 import { protect } from '@/lib/auth';
 import { computePlayerMatchStats } from '@/lib/playerMatchStats';
 import { computeGlobalPlayerRankings } from '@/lib/playerRanking';
+import { findModelByIdOrSlug } from '@/lib/slugs';
 
-// GET /api/players/[id] - View any player's public profile & match stats
+const PLAYER_RESERVED_SLUGS = new Set(['profile', 'directory', 'tournaments', 'new', 'edit']);
+
+// GET /api/players/[id] - View any player's public profile & match stats (supports slug or ObjectId)
 export async function GET(req, { params }) {
     try {
         await protect(req);
         await connectDB();
 
         const { id } = await params;
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return NextResponse.json({ message: 'Invalid player ID' }, { status: 400 });
-        }
 
-        const profile = await PlayerProfile.findById(id)
-            .populate('academy', 'name slug tenantId location sports')
-            .lean();
+        const profileDoc = await findModelByIdOrSlug(PlayerProfile, id, {
+            reserved: PLAYER_RESERVED_SLUGS,
+            fallback: 'player',
+            populate: { path: 'academy', select: 'name slug tenantId location sports' }
+        });
 
-        if (!profile) {
+        if (!profileDoc) {
             return NextResponse.json({ message: 'Player profile not found' }, { status: 404 });
         }
+
+        const profile = profileDoc.toObject();
 
         const [{ registrations, recentMatches, stats }, globalRankings] = await Promise.all([
             computePlayerMatchStats(profile),

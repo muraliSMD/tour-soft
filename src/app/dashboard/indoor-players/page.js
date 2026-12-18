@@ -111,7 +111,7 @@ export default function IndoorPlayersPage() {
                                     </span>
                                 );
                             })()}
-                            <Link href={to(`/indoor-players/${member._id}`)}>
+                            <Link href={to(`/indoor-players/${member.slug || member._id}`)}>
                                 <Button size="sm" variant="secondary">View Profile</Button>
                             </Link>
                         </div>

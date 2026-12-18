@@ -5,6 +5,7 @@ import Tournament from '@/models/Tournament';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
+import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 
 function getKnockoutRoundLabel(teamCount, roundNumber) {
     if (teamCount === 2) return 'Final';
@@ -20,9 +21,10 @@ export async function POST(req, { params }) {
         await connectDB();
 
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
-        const { id } = await params;
-        const tournament = await Tournament.findById(id);
+        const { id: rawId } = await params;
+        const tournament = await findTournamentByIdOrSlug(Tournament, rawId);
         assertTenantAccess(tournament, tenantCtx);
+        const id = String(tournament._id);
 
         const allMatches = await Match.find({ tournament: id }).sort({ round: 1, matchNumber: 1 });
         if (allMatches.length === 0) {

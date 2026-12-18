@@ -45,6 +45,15 @@ export default function DashboardLayout({ children }) {
 
     if (!user) return null; // Prevent flash of content
 
+    const isLiveTvMonitor = pathname === '/dashboard/live-tv' || pathname?.endsWith('/live-tv');
+    if (isLiveTvMonitor) {
+        return (
+            <div className="min-h-screen bg-[#07090d] text-white">
+                {children}
+            </div>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-background text-text-main flex overflow-x-hidden">
             {/* Sidebar */}

@@ -19,7 +19,9 @@ export default function TournamentLayout({ children }) {
         }
     }, [tournamentId, getTournament]);
 
-    const isLoadedForCurrentId = activeTournament && activeTournament._id === tournamentId;
+    const isLoadedForCurrentId =
+        activeTournament &&
+        (activeTournament._id === tournamentId || activeTournament.slug === tournamentId);
 
     if (!isLoadedForCurrentId) {
         if (isError) {
