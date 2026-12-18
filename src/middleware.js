@@ -18,6 +18,7 @@ const NON_SLUG_PREFIXES = new Set([
     'contact',
     'badminton',
     'news',
+    'live',
     'favicon.ico'
 ]);
 
@@ -31,9 +32,11 @@ const DIRECT_DASHBOARD_SECTIONS = new Set([
     'attendance',
     'users',
     'demo-requests',
+    'support',
     'settings',
     'referee',
     'matches',
+    'live-tv',
     'player',
     'admin'
 ]);

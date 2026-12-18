@@ -1,7 +1,7 @@
 // In-process pub/sub event bus for real-time Server-Sent Events (SSE)
 // Stored on globalThis so all Next.js App Router route handlers share the same subscriber set.
 
-const GLOBAL_KEY = '__torsoft_live_listeners__';
+const GLOBAL_KEY = '__playnexa_live_listeners__';
 
 function getListeners() {
     if (!globalThis[GLOBAL_KEY]) {

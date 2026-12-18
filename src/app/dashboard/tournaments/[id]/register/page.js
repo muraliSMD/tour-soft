@@ -10,6 +10,7 @@ import api from '@/lib/axios';
 import useRegistrationStore from '@/store/useRegistrationStore';
 import useAuthStore from '@/store/useAuthStore';
 import { popup } from '@/store/usePopupStore';
+import { isAgeRestrictedCategory, validatePlayerAgeForCategory, calculateAgeOnDate } from '@/lib/tournamentAge';
 
 export default function TournamentRegisterPage() {
     const params = useParams();
@@ -29,10 +30,21 @@ export default function TournamentRegisterPage() {
         player1Name: '',
         player1Email: '',
         player1Phone: '',
+        player1Dob: '',
         partnerName: '',
         partnerEmail: '',
-        partnerPhone: ''
+        partnerPhone: '',
+        partnerDob: ''
     });
+
+    const requiresAgeCheck = useMemo(
+        () => isAgeRestrictedCategory(tournament?.ageCategory),
+        [tournament?.ageCategory]
+    );
+    const ageReferenceDate = useMemo(
+        () => tournament?.ageCutoffDate || tournament?.startDate || new Date(),
+        [tournament?.ageCutoffDate, tournament?.startDate]
+    );
 
     const isPartnerEvent = useMemo(() => {
         if (!tournament) return false;
@@ -137,12 +149,40 @@ export default function TournamentRegisterPage() {
         if (!formData.player1Name.trim()) {
             errs.player1Name = 'Your name is required.';
         }
+        if (tournament?.registrationScope === 'city' && tournament?.allowedCity) {
+            const requiredCity = tournament.allowedCity.trim();
+            if (!formData.city.trim()) {
+                errs.city = `City is required (${requiredCity} players only).`;
+            } else if (formData.city.trim().toLowerCase() !== requiredCity.toLowerCase()) {
+                errs.city = `This is a city-based tournament for ${requiredCity} players only.`;
+            }
+        }
+        if (requiresAgeCheck) {
+            const p1AgeCheck = validatePlayerAgeForCategory({
+                dob: formData.player1Dob,
+                ageCategory: tournament.ageCategory,
+                referenceDate: ageReferenceDate
+            });
+            if (!p1AgeCheck.valid) {
+                errs.player1Dob = p1AgeCheck.message;
+            }
+        }
         if (isPartnerEvent) {
             if (!formData.teamName.trim()) {
                 errs.teamName = 'Team name is required for Doubles / Mixed / Jumbled events.';
             }
             if (!formData.partnerName.trim()) {
                 errs.partnerName = 'Partner name is required.';
+            }
+            if (requiresAgeCheck) {
+                const p2AgeCheck = validatePlayerAgeForCategory({
+                    dob: formData.partnerDob,
+                    ageCategory: tournament.ageCategory,
+                    referenceDate: ageReferenceDate
+                });
+                if (!p2AgeCheck.valid) {
+                    errs.partnerDob = p2AgeCheck.message;
+                }
             }
             if (formData.partnerEmail.trim()) {
                 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.partnerEmail.trim())) {
@@ -162,7 +202,8 @@ export default function TournamentRegisterPage() {
             {
                 name: formData.player1Name.trim(),
                 email: (formData.player1Email || user?.email || '').trim().toLowerCase(),
-                phone: formData.player1Phone.trim()
+                phone: formData.player1Phone.trim(),
+                ...(requiresAgeCheck && formData.player1Dob ? { dateOfBirth: formData.player1Dob } : {})
             }
         ];
 
@@ -170,7 +211,8 @@ export default function TournamentRegisterPage() {
             teamMembers.push({
                 name: formData.partnerName.trim(),
                 email: formData.partnerEmail.trim().toLowerCase(),
-                phone: formData.partnerPhone.trim()
+                phone: formData.partnerPhone.trim(),
+                ...(requiresAgeCheck && formData.partnerDob ? { dateOfBirth: formData.partnerDob } : {})
             });
         }
 
@@ -257,6 +299,26 @@ export default function TournamentRegisterPage() {
                     <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-500/15 text-green-400 border border-green-500/25">
                         {isPartnerEvent ? 'Partner Event (2 Players)' : 'Singles Event'}
                     </span>
+                    {tournament.ageCategory && tournament.ageCategory !== 'Open Age' && (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                            Age: {tournament.ageCategory}
+                        </span>
+                    )}
+                    {tournament.eligibilityCategory && (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-secondary/15 text-secondary border border-secondary/30">
+                            {tournament.eligibilityCategory === 'Open' ? 'Open Tournament' : tournament.eligibilityCategory}
+                        </span>
+                    )}
+                    {tournament.registrationScope === 'city' && tournament.allowedCity && (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                            City-Based: {tournament.allowedCity} Only
+                        </span>
+                    )}
+                    {tournament.registrationScope === 'internal' && (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                            Internal • Members Only
+                        </span>
+                    )}
                 </div>
                 <h2 className="text-2xl font-bold text-white">{tournament.title}</h2>
                 <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm text-text-muted mt-3">
@@ -336,16 +398,54 @@ export default function TournamentRegisterPage() {
                             />
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-text-muted mb-1">City</label>
+                            <label className="block text-sm font-medium text-text-muted mb-1">
+                                City{tournament.registrationScope === 'city' ? ' *' : ''}
+                            </label>
                             <input
                                 type="text"
                                 value={formData.city}
                                 onChange={(e) => handleChange('city', e.target.value)}
-                                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-primary"
-                                placeholder="Your city"
+                                className={`w-full bg-surface-highlight border rounded-lg px-4 py-2.5 text-white focus:outline-none ${
+                                    fieldErrors.city ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                }`}
+                                placeholder={
+                                    tournament.registrationScope === 'city' && tournament.allowedCity
+                                        ? `Must be ${tournament.allowedCity}`
+                                        : 'Your city'
+                                }
                             />
+                            {fieldErrors.city && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.city}</p>
+                            )}
                         </div>
                     </div>
+
+                    {requiresAgeCheck && (
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">
+                                Date of Birth * <span className="text-xs text-purple-300">(Required for {tournament.ageCategory})</span>
+                            </label>
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                                <input
+                                    type="date"
+                                    value={formData.player1Dob}
+                                    onChange={(e) => handleChange('player1Dob', e.target.value)}
+                                    max={new Date().toISOString().split('T')[0]}
+                                    className={`w-full sm:max-w-xs bg-surface-highlight border rounded-lg px-4 py-2.5 text-white focus:outline-none ${
+                                        fieldErrors.player1Dob ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                    }`}
+                                />
+                                {formData.player1Dob && (
+                                    <span className="text-xs text-text-muted">
+                                        Calculated Age: <strong className="text-white">{calculateAgeOnDate(formData.player1Dob, ageReferenceDate)} yrs</strong>
+                                    </span>
+                                )}
+                            </div>
+                            {fieldErrors.player1Dob && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.player1Dob}</p>
+                            )}
+                        </div>
+                    )}
                 </Card>
 
                 {/* Partner & Team Details (Doubles / Mixed Doubles / Jumbled) */}
@@ -452,6 +552,33 @@ export default function TournamentRegisterPage() {
                                 />
                             </div>
                         </div>
+
+                        {requiresAgeCheck && (
+                            <div>
+                                <label className="block text-sm font-medium text-text-muted mb-1">
+                                    Partner Date of Birth * <span className="text-xs text-purple-300">(Required for {tournament.ageCategory})</span>
+                                </label>
+                                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                                    <input
+                                        type="date"
+                                        value={formData.partnerDob}
+                                        onChange={(e) => handleChange('partnerDob', e.target.value)}
+                                        max={new Date().toISOString().split('T')[0]}
+                                        className={`w-full sm:max-w-xs bg-surface-highlight border rounded-lg px-3.5 py-2.5 text-white text-sm focus:outline-none ${
+                                            fieldErrors.partnerDob ? 'border-red-500' : 'border-white/10 focus:border-primary'
+                                        }`}
+                                    />
+                                    {formData.partnerDob && (
+                                        <span className="text-xs text-text-muted">
+                                            Calculated Age: <strong className="text-white">{calculateAgeOnDate(formData.partnerDob, ageReferenceDate)} yrs</strong>
+                                        </span>
+                                    )}
+                                </div>
+                                {fieldErrors.partnerDob && (
+                                    <p className="mt-1 text-xs text-red-400">{fieldErrors.partnerDob}</p>
+                                )}
+                            </div>
+                        )}
                     </Card>
                 )}
 

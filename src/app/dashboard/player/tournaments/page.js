@@ -120,7 +120,7 @@ export default function PlayerExploreTournamentsPage() {
                                         </div>
                                         <div className="flex items-center gap-1.5">
                                             <Award size={13} className="text-secondary flex-shrink-0" />
-                                            <span>{t.game} · {t.event || t.format}</span>
+                                            <span>{t.game} · {t.event || t.format}{t.ageCategory && t.ageCategory !== 'Open Age' ? ` · ${t.ageCategory}` : ''}</span>
                                         </div>
                                         <div className="flex items-center gap-1.5">
                                             <Calendar size={13} className="flex-shrink-0" />
@@ -130,25 +130,25 @@ export default function PlayerExploreTournamentsPage() {
                                 </div>
 
                                 <div className="flex items-center gap-2 pt-3 border-t border-white/5">
-                                    <Link href={`/dashboard/player/${t._id}`} className="flex-1">
+                                    <Link href={`/dashboard/player/${t.slug || t._id}`} className="flex-1">
                                         <Button variant="secondary" size="sm" className="w-full justify-center">
                                             Details
                                         </Button>
                                     </Link>
                                     {isJoined ? (
-                                        <Link href={`/dashboard/player/${t._id}`} className="flex-1">
+                                        <Link href={`/dashboard/player/${t.slug || t._id}`} className="flex-1">
                                             <Button size="sm" variant="ghost" className="w-full justify-center text-green-400">
                                                 Registered ✓
                                             </Button>
                                         </Link>
                                     ) : t.status === 'Draft' ? (
-                                        <Link href={`/dashboard/tournaments/${t._id}/register`} className="flex-1">
+                                        <Link href={`/dashboard/tournaments/${t.slug || t._id}/register`} className="flex-1">
                                             <Button size="sm" className="w-full justify-center">
                                                 Register
                                             </Button>
                                         </Link>
                                     ) : t.status === 'Active' ? (
-                                        <Link href={`/dashboard/player/${t._id}`} className="flex-1">
+                                        <Link href={`/dashboard/player/${t.slug || t._id}`} className="flex-1">
                                             <Button size="sm" className="w-full justify-center">
                                                 Live Matches
                                             </Button>

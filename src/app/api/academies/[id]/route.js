@@ -8,6 +8,8 @@ import Registration from '@/models/Registration';
 import Member from '@/models/Member';
 import Attendance from '@/models/Attendance';
 import { protect } from '@/lib/auth';
+import { RESERVED_SLUGS } from '@/lib/routes';
+import { generateUniqueSlug } from '@/lib/slugs';
 
 function buildAcademyLookup(id) {
   if (id.match(/^[0-9a-fA-F]{24}$/)) return { _id: id };
@@ -33,6 +35,16 @@ export async function GET(request, { params }) {
 
     if (!academy) {
       return NextResponse.json({ success: false, error: 'Academy not found' }, { status: 404 });
+    }
+
+    if (!academy.slug && academy.name) {
+      const newSlug = await generateUniqueSlug(Academy, academy.name, {
+        excludeId: academy._id,
+        reserved: RESERVED_SLUGS,
+        fallback: 'academy'
+      });
+      await Academy.updateOne({ _id: academy._id }, { $set: { slug: newSlug } });
+      academy.slug = newSlug;
     }
 
     return NextResponse.json({ success: true, data: academy });
@@ -111,6 +123,20 @@ export async function PUT(request, { params }) {
             }
             safeUpdate[field] = reqBody[field];
         }
+    }
+
+    if (safeUpdate.name && String(safeUpdate.name).trim() && String(safeUpdate.name).trim() !== academy.name) {
+        safeUpdate.slug = await generateUniqueSlug(Academy, safeUpdate.name, {
+            excludeId: academy._id,
+            reserved: RESERVED_SLUGS,
+            fallback: 'academy'
+        });
+    } else if (!academy.slug && academy.name) {
+        safeUpdate.slug = await generateUniqueSlug(Academy, academy.name, {
+            excludeId: academy._id,
+            reserved: RESERVED_SLUGS,
+            fallback: 'academy'
+        });
     }
 
     const updateOps = {};

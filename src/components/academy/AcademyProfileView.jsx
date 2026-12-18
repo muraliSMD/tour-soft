@@ -1,10 +1,34 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, MapPin, Mail, Phone, Globe } from 'lucide-react';
+import { ExternalLink, MapPin, Mail, Phone, Globe, Share2, Check } from 'lucide-react';
 
 export default function AcademyProfileView({ academy }) {
+    const [copied, setCopied] = useState(false);
     if (!academy) return null;
+
+    const academySlug = academy.slug || academy._id;
+
+    const handleShare = async () => {
+        if (typeof window === 'undefined') return;
+        const shareUrl = `${window.location.origin}/academies/${academySlug}`;
+        if (navigator?.share) {
+            try {
+                await navigator.share({ title: academy.name, text: `Check out ${academy.name}: ${shareUrl}`, url: shareUrl });
+                return;
+            } catch {
+                // User cancelled
+            }
+        }
+        try {
+            await navigator.clipboard?.writeText(shareUrl);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // Ignore
+        }
+    };
 
     return (
         <div className="bg-surface rounded-xl border border-white/5 overflow-hidden">
@@ -36,13 +60,23 @@ export default function AcademyProfileView({ academy }) {
                                 <h1 className="text-2xl sm:text-3xl font-bold text-white leading-tight drop-shadow-sm">{academy.name}</h1>
                                 <p className="text-text-muted mt-2 text-sm sm:text-base leading-relaxed max-w-2xl">{academy.description || 'No description provided.'}</p>
                             </div>
-                            <Link 
-                                href={`/academies/${academy.slug || academy._id}`} 
-                                target="_blank"
-                                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-primary/10 text-primary hover:bg-primary/20 px-5 py-2.5 rounded-xl transition font-bold border border-primary/20 shadow-lg shadow-primary/5"
-                            >
-                                <ExternalLink className="w-4 h-4" /> Public Page
-                            </Link>
+                            <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+                                <button
+                                    type="button"
+                                    onClick={handleShare}
+                                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 text-white px-4 py-2.5 rounded-xl transition font-semibold border border-white/10 cursor-pointer"
+                                >
+                                    {copied ? <Check className="w-4 h-4 text-green-400" /> : <Share2 className="w-4 h-4" />}
+                                    {copied ? 'Copied' : 'Share Link'}
+                                </button>
+                                <Link 
+                                    href={`/academies/${academySlug}`} 
+                                    target="_blank"
+                                    className="flex-1 sm:flex-initial flex items-center justify-center gap-2 bg-primary/10 text-primary hover:bg-primary/20 px-5 py-2.5 rounded-xl transition font-bold border border-primary/20 shadow-lg shadow-primary/5"
+                                >
+                                    <ExternalLink className="w-4 h-4" /> Public Page
+                                </Link>
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -4,6 +4,7 @@ import Registration from '@/models/Registration';
 import Tournament from '@/models/Tournament';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
+import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 
 // Ensure models
 import '@/models/User';
@@ -15,9 +16,10 @@ export async function GET(req, { params }) {
         await connectDB();
         
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
-        const { id: tournamentId } = await params;
-        const tournament = await Tournament.findById(tournamentId);
+        const { id: rawTournamentId } = await params;
+        const tournament = await findTournamentByIdOrSlug(Tournament, rawTournamentId);
         assertTenantAccess(tournament, tenantCtx);
+        const tournamentId = String(tournament._id);
 
         const regFilter = { tournament: tournamentId };
         if (tournament.tenantId) {

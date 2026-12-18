@@ -5,6 +5,7 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Loader from '@/components/ui/Loader';
 import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
+import ViewModeToggle from '@/components/ui/ViewModeToggle';
 import api from '@/lib/axios';
 import { useParams } from 'next/navigation';
 import useAuthStore from '@/store/useAuthStore';
@@ -18,6 +19,8 @@ export default function ParticipantsPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, id: null, name: '' });
+    const [viewMode, setViewMode] = useState('list'); // 'grid' | 'list'
+    const [searchTerm, setSearchTerm] = useState('');
     
     // Form State
     const [formData, setFormData] = useState({
@@ -118,9 +121,10 @@ export default function ParticipantsPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-xl font-bold text-white">Teams ({participants.length})</h2>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <ViewModeToggle value={viewMode} onChange={setViewMode} />
                     <Button variant="secondary" size="sm">Export CSV</Button>
                     {canManage && (
                         <Button size="sm" onClick={() => setIsModalOpen(true)}>+ Add Team</Button>
@@ -227,67 +231,133 @@ export default function ParticipantsPage() {
                         </svg>
                         <input 
                             type="text" 
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
                             placeholder="Search teams..." 
                             className="w-full pl-10 pr-4 py-2 bg-transparent border-none text-white placeholder-text-muted focus:ring-0 focus:outline-none"
                         />
                     </div>
                 </div>
                 
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                        <thead className="bg-white/5 text-text-muted uppercase font-medium">
-                            <tr>
-                                <th className="px-6 py-4">Registered At</th>
-                                <th className="px-6 py-4">Team Name</th>
-                                <th className="px-6 py-4">Members</th>
-                                <th className="px-6 py-4">Status</th>
-                                <th className="px-6 py-4 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                            {isLoading ? (
-                                <tr>
-                                    <td colSpan="5" className="p-8">
-                                        <Loader text="Loading teams..." />
-                                    </td>
-                                </tr>
-                            ) : participants.length === 0 ? (
-                                <tr><td colSpan="5" className="p-4 text-center text-text-muted">No teams registered yet.</td></tr>
-                            ) : (
-                                participants.map((p) => (
-                                    <tr key={p._id} className="hover:bg-white/5 transition-colors group">
-                                        <td className="px-6 py-4 text-text-muted">
-                                            {new Date(p.createdAt).toLocaleDateString()}
-                                        </td>
-                                        <td className="px-6 py-4 font-medium text-white">{p.teamName}</td>
-                                        <td className="px-6 py-4 text-text-muted">
-                                            {p.teamMembers.map(m => m.name).join(', ')}
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <span className={`px-2 py-1 rounded-full text-xs font-medium border ${
-                                                p.status === 'approved' 
-                                                ? 'bg-green-500/10 text-green-500 border-green-500/20' 
-                                                : p.status === 'pending'
-                                                ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
-                                                : 'bg-red-500/10 text-red-500 border-red-500/20'
-                                            }`}>
-                                                {p.status}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <button 
-                                                onClick={() => handleRemoveClick(p)}
-                                                className="text-text-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all font-medium"
+                {(() => {
+                    const q = searchTerm.trim().toLowerCase();
+                    const filteredParticipants = q
+                        ? participants.filter(
+                            (p) =>
+                                (p.teamName || '').toLowerCase().includes(q) ||
+                                (p.teamMembers || []).some((m) => (m.name || '').toLowerCase().includes(q))
+                        )
+                        : participants;
+
+                    if (viewMode === 'grid') {
+                        return (
+                            <div className="p-4">
+                                {isLoading ? (
+                                    <Loader text="Loading teams..." />
+                                ) : filteredParticipants.length === 0 ? (
+                                    <p className="p-4 text-center text-text-muted text-sm">No teams registered yet.</p>
+                                ) : (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {filteredParticipants.map((p) => (
+                                            <div
+                                                key={p._id}
+                                                className="p-4 rounded-xl bg-background/60 border border-white/10 flex flex-col justify-between gap-3"
                                             >
-                                                Remove
-                                            </button>
-                                        </td>
+                                                <div>
+                                                    <div className="flex items-start justify-between gap-2 mb-1.5">
+                                                        <h4 className="font-bold text-white truncate">{p.teamName}</h4>
+                                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${
+                                                            p.status === 'approved'
+                                                                ? 'bg-green-500/10 text-green-500 border-green-500/20'
+                                                                : p.status === 'pending'
+                                                                ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
+                                                                : 'bg-red-500/10 text-red-500 border-red-500/20'
+                                                        }`}>
+                                                            {p.status}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-xs text-text-muted">
+                                                        {p.teamMembers.map((m) => m.name).join(', ')}
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center justify-between pt-2 border-t border-white/5 text-xs text-text-muted">
+                                                    <span>{new Date(p.createdAt).toLocaleDateString()}</span>
+                                                    {canManage && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemoveClick(p)}
+                                                            className="text-red-400 hover:underline font-medium cursor-pointer"
+                                                        >
+                                                            Remove
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    }
+
+                    return (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead className="bg-white/5 text-text-muted uppercase font-medium">
+                                    <tr>
+                                        <th className="px-6 py-4">Registered At</th>
+                                        <th className="px-6 py-4">Team Name</th>
+                                        <th className="px-6 py-4">Members</th>
+                                        <th className="px-6 py-4">Status</th>
+                                        <th className="px-6 py-4 text-right">Actions</th>
                                     </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
+                                </thead>
+                                <tbody className="divide-y divide-white/5">
+                                    {isLoading ? (
+                                        <tr>
+                                            <td colSpan="5" className="p-8">
+                                                <Loader text="Loading teams..." />
+                                            </td>
+                                        </tr>
+                                    ) : filteredParticipants.length === 0 ? (
+                                        <tr><td colSpan="5" className="p-4 text-center text-text-muted">No teams registered yet.</td></tr>
+                                    ) : (
+                                        filteredParticipants.map((p) => (
+                                            <tr key={p._id} className="hover:bg-white/5 transition-colors group">
+                                                <td className="px-6 py-4 text-text-muted">
+                                                    {new Date(p.createdAt).toLocaleDateString()}
+                                                </td>
+                                                <td className="px-6 py-4 font-medium text-white">{p.teamName}</td>
+                                                <td className="px-6 py-4 text-text-muted">
+                                                    {p.teamMembers.map(m => m.name).join(', ')}
+                                                </td>
+                                                <td className="px-6 py-4">
+                                                    <span className={`px-2 py-1 rounded-full text-xs font-medium border ${
+                                                        p.status === 'approved' 
+                                                        ? 'bg-green-500/10 text-green-500 border-green-500/20' 
+                                                        : p.status === 'pending'
+                                                        ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
+                                                        : 'bg-red-500/10 text-red-500 border-red-500/20'
+                                                    }`}>
+                                                        {p.status}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-4 text-right">
+                                                    <button 
+                                                        onClick={() => handleRemoveClick(p)}
+                                                        className="text-text-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all font-medium"
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    );
+                })()}
                 
                 <div className="p-4 border-t border-white/5 text-center">
                     <button className="text-sm text-text-muted hover:text-white transition-colors">Load More</button>

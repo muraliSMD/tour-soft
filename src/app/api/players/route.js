@@ -8,6 +8,7 @@ import Registration from '@/models/Registration';
 import Match from '@/models/Match';
 import { protect } from '@/lib/auth';
 import { computeGlobalPlayerRankings } from '@/lib/playerRanking';
+import { ensureModelSlugs } from '@/lib/slugs';
 
 /**
  * Sync non-training players from Users (role: 'player') and Members (type: 'player')
@@ -165,6 +166,11 @@ export async function GET(req) {
             Match.find({ status: 'completed', isBye: { $ne: true } }).select('tournament team1 team2 winner status isBye').lean(),
             computeGlobalPlayerRankings()
         ]);
+
+        await ensureModelSlugs(PlayerProfile, players, {
+            reserved: new Set(['profile', 'directory', 'tournaments', 'new', 'edit']),
+            fallback: 'player'
+        });
 
         let enriched = players.map((p) => {
             const stats = computeStatsForPlayer(p, registrations, matches);

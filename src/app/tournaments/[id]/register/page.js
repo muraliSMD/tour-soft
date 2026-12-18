@@ -20,7 +20,8 @@ export default function TournamentRegistrationGatePage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    const dashboardRegisterUrl = `/dashboard/tournaments/${params.id}/register`;
+    const tournamentKey = tournament?.slug || params.id;
+    const dashboardRegisterUrl = `/dashboard/tournaments/${tournamentKey}/register`;
 
     useEffect(() => {
         if (!authLoading && user && params.id) {
@@ -37,6 +38,9 @@ export default function TournamentRegistrationGatePage() {
                     throw new Error(data.message || 'Tournament not found');
                 }
                 setTournament(data);
+                if (typeof window !== 'undefined' && data?.slug && params.id !== data.slug) {
+                    window.history.replaceState(null, '', `/tournaments/${data.slug}/register`);
+                }
             } catch (err) {
                 console.error('Failed to fetch tournament', err);
                 setError(err.message || 'Tournament not found or failed to load.');
@@ -88,7 +92,7 @@ export default function TournamentRegistrationGatePage() {
                         items={[
                             { label: 'Home', href: '/' },
                             { label: 'Tournaments', href: '/tournamentdetails' },
-                            { label: tournament.title, href: `/tournaments/${params.id}` },
+                            { label: tournament.title, href: `/tournaments/${tournamentKey}` },
                             { label: 'Register' }
                         ]}
                     />
@@ -106,6 +110,26 @@ export default function TournamentRegistrationGatePage() {
                             }`}>
                                 {isRegistrationOpen ? 'Registration Open' : tournament.status}
                             </span>
+                            {tournament.ageCategory && tournament.ageCategory !== 'Open Age' && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                                    Age: {tournament.ageCategory}
+                                </span>
+                            )}
+                            {tournament.eligibilityCategory && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-secondary/15 text-secondary border border-secondary/30">
+                                    {tournament.eligibilityCategory === 'Open' ? 'Open Tournament' : tournament.eligibilityCategory}
+                                </span>
+                            )}
+                            {tournament.registrationScope === 'city' && tournament.allowedCity && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                                    City-Based: {tournament.allowedCity} Only
+                                </span>
+                            )}
+                            {tournament.registrationScope === 'internal' && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                                    Internal • Members Only
+                                </span>
+                            )}
                         </div>
                         <h1 className="text-2xl sm:text-3xl font-bold text-white mb-3">{tournament.title}</h1>
                         <div className="flex flex-wrap gap-4 text-sm text-text-muted">
@@ -139,7 +163,7 @@ export default function TournamentRegistrationGatePage() {
                                     ? 'This tournament has already started. Only the hosting academy admin can add participants now.'
                                     : 'This tournament has already ended.'}
                             </p>
-                            <Link href={`/tournaments/${params.id}`} className="inline-block">
+                            <Link href={`/tournaments/${tournamentKey}`} className="inline-block">
                                 <Button variant="secondary">View Tournament Details &amp; Live Scores</Button>
                             </Link>
                         </Card>

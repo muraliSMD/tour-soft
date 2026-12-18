@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '@/models/User';
+import Academy from '@/models/Academy';
 import connectDB from '@/lib/db';
 
 export const generateToken = (user) => {
@@ -40,10 +41,26 @@ export const protect = async (req) => {
          throw new Error('Not authorized, account is disabled');
       }
 
+      // Block active sessions of academy admins / internal staff when their academy tenant is deactivated
+      if (user.role === 'admin' || user.role === 'referee') {
+        let academy = null;
+        if (user.tenantId) {
+          academy = await Academy.findOne({ tenantId: user.tenantId }).select('isActive name');
+        } else if (user.associatedAcademies?.length > 0) {
+          academy = await Academy.findById(user.associatedAcademies[0].academy).select('isActive name');
+        }
+        if (academy && academy.isActive === false) {
+          throw new Error('Not authorized, academy tenant is deactivated');
+        }
+      }
+
       return user;
     } catch (error) {
       console.error(error);
-      if (error.message?.includes('account is disabled')) {
+      if (
+        error.message?.includes('account is disabled') ||
+        error.message?.includes('academy tenant is deactivated')
+      ) {
         throw error;
       }
       throw new Error('Not authorized, token failed');

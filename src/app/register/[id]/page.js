@@ -18,7 +18,8 @@ export default function PublicRegistrationRedirectPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    const dashboardRegisterUrl = `/dashboard/tournaments/${params.id}/register`;
+    const tournamentKey = tournament?.slug || params.id;
+    const dashboardRegisterUrl = `/dashboard/tournaments/${tournamentKey}/register`;
 
     useEffect(() => {
         if (!authLoading && user && params.id) {
@@ -33,6 +34,9 @@ export default function PublicRegistrationRedirectPage() {
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.message || 'Failed to load tournament');
                 setTournament(data);
+                if (typeof window !== 'undefined' && data?.slug && params.id !== data.slug) {
+                    window.history.replaceState(null, '', `/register/${data.slug}`);
+                }
             } catch (err) {
                 setError(err.message || 'Failed to load tournament');
             } finally {
@@ -71,7 +75,7 @@ export default function PublicRegistrationRedirectPage() {
                             : `${tournament.title} has already ended.`}
                     </p>
                     <div className="pt-2 flex flex-col gap-2.5">
-                        <Link href={`/tournaments/${params.id}`} className="w-full">
+                        <Link href={`/tournaments/${tournamentKey}`} className="w-full">
                             <Button className="w-full">View Live Scores &amp; Brackets</Button>
                         </Link>
                         <Link href="/tournamentdetails" className="w-full">
@@ -103,6 +107,32 @@ export default function PublicRegistrationRedirectPage() {
                         </span>
                         <span>•</span>
                         <span>{tournament?.game}{tournament?.event ? ` (${tournament.event})` : ''}</span>
+                        {tournament?.ageCategory && tournament.ageCategory !== 'Open Age' && (
+                            <>
+                                <span>•</span>
+                                <span className="text-purple-300 font-semibold">{tournament.ageCategory}</span>
+                            </>
+                        )}
+                        {tournament?.eligibilityCategory && (
+                            <>
+                                <span>•</span>
+                                <span className="text-secondary font-medium">
+                                    {tournament.eligibilityCategory === 'Open' ? 'Open Tournament' : tournament.eligibilityCategory}
+                                </span>
+                            </>
+                        )}
+                        {tournament?.registrationScope === 'city' && tournament?.allowedCity && (
+                            <>
+                                <span>•</span>
+                                <span className="text-blue-400 font-medium">{tournament.allowedCity} Only</span>
+                            </>
+                        )}
+                        {tournament?.registrationScope === 'internal' && (
+                            <>
+                                <span>•</span>
+                                <span className="text-amber-400 font-medium">Members Only</span>
+                            </>
+                        )}
                         {tournament?.maxParticipants && (
                             <>
                                 <span>•</span>

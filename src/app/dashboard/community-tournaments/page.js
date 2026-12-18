@@ -119,7 +119,7 @@ export default function CommunityTournamentsPage() {
                                 <div className="text-xs font-medium text-text-muted mb-2">
                                     Share Registration Link with Your Players
                                 </div>
-                                <ShareRegistrationCard tournamentId={t._id} tournament={t} />
+                                <ShareRegistrationCard tournamentId={t.slug || t._id} tournament={t} />
                             </div>
                         </Card>
                     ))}

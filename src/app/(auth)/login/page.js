@@ -15,7 +15,7 @@ export default function LoginPage() {
   const router = useRouter();
   const { login, isLoading, isError, isSuccess, message, user, activeTenantSlug } = useAuthStore();
   
-  // Get safe relative redirect URL from query params (prevents open redirects)
+  // Get safe relative redirect URL and deactivation flag from query params
   const [redirectUrl] = useState(() => {
       if (typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
@@ -25,6 +25,12 @@ export default function LoginPage() {
           }
       }
       return null;
+  });
+  const [deactivatedNotice] = useState(() => {
+      if (typeof window !== 'undefined') {
+          return new URLSearchParams(window.location.search).get('deactivated') === '1';
+      }
+      return false;
   });
   
   const [formData, setFormData] = useState({
@@ -83,6 +89,12 @@ export default function LoginPage() {
         <p className="text-text-muted mt-2">Sign in to your dashboard</p>
       </div>
       
+      {deactivatedNotice && !isError && (
+          <div className="mb-4 p-3 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm">
+              Your academy tenant or account has been deactivated. Please renew your subscription or contact the super admin.
+          </div>
+      )}
+
       {isError && (
           <div className="mb-4 p-3 rounded bg-red-500/10 border border-red-500/20 text-red-500 text-sm">
               {message}

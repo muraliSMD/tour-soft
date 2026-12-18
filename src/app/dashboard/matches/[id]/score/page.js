@@ -8,20 +8,34 @@ import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
 import MatchTimer from '@/components/match/MatchTimer';
 import { popup } from '@/store/usePopupStore';
+import { Check, Target } from 'lucide-react';
 
 export default function MatchScoringPage() {
     const params = useParams();
     const router = useRouter();
     const { user } = useAuthStore();
-    const { activeMatch, getMatch, updateScore, undoScore, controlTimer, isLoading } = useMatchStore();
+    const { activeMatch, getMatch, updateScore, undoScore, controlTimer, setTargetScore, isLoading } = useMatchStore();
 
     useEffect(() => {
         if (params.id) {
             getMatch(params.id);
         }
-    }, [params.id]);
+    }, [params.id, getMatch]);
 
     const [scoringBusy, setScoringBusy] = React.useState(false);
+    const [savingTarget, setSavingTarget] = React.useState(false);
+
+    const handleSelectTarget = async (points) => {
+        if (savingTarget || !activeMatch || activeMatch.status !== 'pending') return;
+        setSavingTarget(true);
+        try {
+            await setTargetScore(params.id, points);
+        } catch (error) {
+            popup.error(error.response?.data?.message || 'Failed to set winning points');
+        } finally {
+            setSavingTarget(false);
+        }
+    };
 
     const handleScorePoint = async (team) => {
         if (scoringBusy) return;
@@ -30,6 +44,7 @@ export default function MatchScoringPage() {
             await updateScore(params.id, team);
         } catch (error) {
             console.error('Error updating score:', error);
+            popup.warning(error.response?.data?.message || 'Unable to score point yet');
         } finally {
             setScoringBusy(false);
         }
@@ -60,22 +75,30 @@ export default function MatchScoringPage() {
     }
 
     const isMatchCompleted = activeMatch.status === 'completed';
+    const isMatchPending = activeMatch.status === 'pending';
+    const isTargetSelected = Boolean(activeMatch.targetScoreConfirmed) || !isMatchPending;
     const canScore = user?.role === 'referee' || user?.role === 'owner' || user?.role === 'admin';
+    const canAddPoints = canScore && activeMatch.status === 'in-progress';
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-xl sm:text-2xl font-bold text-white">Match #{activeMatch.matchNumber} - Live Scoring</h2>
                 <div className="flex flex-wrap items-center gap-3">
-                    <MatchTimer match={activeMatch} canControl={canScore} onControl={handleTimerControl} />
+                    <MatchTimer
+                        match={activeMatch}
+                        canControl={canScore}
+                        onControl={handleTimerControl}
+                        disabledStart={!isTargetSelected}
+                    />
                     <Button
                         variant="ghost"
                         onClick={() => {
                             if (user?.role === 'referee') {
                                 router.push('/dashboard/referee/matches');
                             } else if (activeMatch?.tournament) {
-                                const tId = activeMatch.tournament._id || activeMatch.tournament;
-                                router.push(`/dashboard/tournaments/${tId}/matches`);
+                                const tKey = activeMatch.tournament.slug || activeMatch.tournament._id || activeMatch.tournament;
+                                router.push(`/dashboard/tournaments/${tKey}/matches`);
                             } else {
                                 router.push('/dashboard/tournaments');
                             }
@@ -86,6 +109,45 @@ export default function MatchScoringPage() {
                     </Button>
                 </div>
             </div>
+
+            {canScore && isMatchPending && (
+                <Card className="p-4 sm:p-5 border-primary/30 bg-primary/5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="space-y-1">
+                            <div className="flex items-center gap-2 text-sm font-bold text-white">
+                                <Target className="w-4 h-4 text-primary" />
+                                Select Match Winning Points
+                            </div>
+                            <p className="text-xs text-text-muted">
+                                {!isTargetSelected
+                                    ? 'Step 1: Choose 21 or 30 winning points. Then click Start Timer to begin scoring.'
+                                    : `Target set to ${activeMatch.targetScore} points. Step 2: Click Start Timer above to begin scoring.`}
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                            {[21, 30].map((pts) => {
+                                const selected = isTargetSelected && activeMatch.targetScore === pts;
+                                return (
+                                    <button
+                                        key={pts}
+                                        type="button"
+                                        disabled={savingTarget}
+                                        onClick={() => handleSelectTarget(pts)}
+                                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                                            selected
+                                                ? 'bg-primary text-[#171717] border-primary shadow-lg shadow-primary/20'
+                                                : 'bg-surface border-white/15 text-white hover:border-primary/60'
+                                        }`}
+                                    >
+                                        {selected && <Check className="w-4 h-4" />}
+                                        {pts} Points
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </Card>
+            )}
 
             {isMatchCompleted && (
                 <Card className="p-4 sm:p-6 bg-green-500/10 border-green-500/20">
@@ -110,7 +172,8 @@ export default function MatchScoringPage() {
                         {canScore && !isMatchCompleted && (
                             <Button 
                                 onClick={() => handleScorePoint('team1')}
-                                disabled={scoringBusy}
+                                disabled={scoringBusy || !canAddPoints}
+                                title={!canAddPoints ? 'Select winning points (21 or 30) and start the timer first' : undefined}
                                 className="w-full"
                                 size="lg"
                             >
@@ -123,8 +186,10 @@ export default function MatchScoringPage() {
                     <div className="flex flex-row sm:flex-col items-center justify-center gap-4 sm:gap-0 py-2 sm:py-0 border-y sm:border-y-0 border-white/5">
                         <span className="text-text-muted text-lg sm:text-xl sm:mb-2">vs</span>
                         <div className="text-center">
-                            <p className="text-xs sm:text-sm text-text-muted">Target</p>
-                            <p className="text-xl sm:text-2xl font-bold text-white">{activeMatch.targetScore}</p>
+                            <p className="text-xs sm:text-sm text-text-muted">Winning Target</p>
+                            <p className="text-xl sm:text-2xl font-bold text-white">
+                                {isTargetSelected ? `${activeMatch.targetScore} pts` : 'Select 21 / 30'}
+                            </p>
                         </div>
                         {canScore && activeMatch.scoreHistory?.length > 0 && (
                             <Button 
@@ -148,7 +213,8 @@ export default function MatchScoringPage() {
                         {canScore && !isMatchCompleted && (
                             <Button 
                                 onClick={() => handleScorePoint('team2')}
-                                disabled={scoringBusy}
+                                disabled={scoringBusy || !canAddPoints}
+                                title={!canAddPoints ? 'Select winning points (21 or 30) and start the timer first' : undefined}
                                 className="w-full"
                                 size="lg"
                             >

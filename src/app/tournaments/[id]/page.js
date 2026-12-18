@@ -11,6 +11,7 @@ import Loader from '@/components/ui/Loader';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import BracketViewer from '@/components/tournament/BracketViewer';
 import MatchTimer from '@/components/match/MatchTimer';
+import ViewModeToggle from '@/components/ui/ViewModeToggle';
 import { Trophy, Award, RefreshCw, Users, GitBranch, Radio } from 'lucide-react';
 
 export default function PublicTournamentPage() {
@@ -21,6 +22,7 @@ export default function PublicTournamentPage() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [activeTab, setActiveTab] = useState('matches'); // 'matches' | 'bracket' | 'participants'
+    const [participantsView, setParticipantsView] = useState('grid'); // 'grid' | 'list'
 
     const fetchData = useCallback(async (isPolling = false) => {
         if (!params.id) return;
@@ -40,7 +42,15 @@ export default function PublicTournamentPage() {
 
             if (tRes.ok) {
                 const tJson = await tRes.json();
-                setTournament(tJson.success ? tJson.data : tJson);
+                const loaded = tJson.success ? tJson.data : tJson;
+                setTournament(loaded);
+                if (
+                    typeof window !== 'undefined' &&
+                    loaded?.slug &&
+                    params.id !== loaded.slug
+                ) {
+                    window.history.replaceState(null, '', `/tournaments/${loaded.slug}`);
+                }
             }
             if (mRes.ok) {
                 const mJson = await mRes.json();
@@ -66,8 +76,9 @@ export default function PublicTournamentPage() {
 
         // Real-time Server-Sent Events (SSE): re-renders immediately on every score/match/tournament change
         let eventSource = null;
+        const sseTournamentId = tournament?._id || params.id;
         if (typeof window !== 'undefined' && typeof EventSource !== 'undefined') {
-            eventSource = new EventSource(`/api/public/live/stream?tournamentId=${encodeURIComponent(params.id)}`);
+            eventSource = new EventSource(`/api/public/live/stream?tournamentId=${encodeURIComponent(sseTournamentId)}`);
             eventSource.onopen = () => setIsStreamConnected(true);
             eventSource.onmessage = (event) => {
                 try {
@@ -100,7 +111,7 @@ export default function PublicTournamentPage() {
             document.removeEventListener('visibilitychange', handleVisibility);
             clearInterval(intervalId);
         };
-    }, [params.id, fetchData]);
+    }, [params.id, tournament?._id, fetchData]);
 
     if (loading) return <Loader fullScreen text="Loading Tournament..." />;
     if (!tournament) return <div className="text-white text-center py-20">Tournament not found</div>;
@@ -156,6 +167,26 @@ export default function PublicTournamentPage() {
                                 }`}>
                                     {tournament.status === 'Draft' ? 'Open for Registration' : tournament.status === 'Active' ? 'Live Now' : tournament.status}
                                 </span>
+                                {tournament.ageCategory && tournament.ageCategory !== 'Open Age' && (
+                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                                        {tournament.ageCategory}
+                                    </span>
+                                )}
+                                {tournament.eligibilityCategory && (
+                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-secondary/15 text-secondary border border-secondary/30">
+                                        {tournament.eligibilityCategory === 'Open' ? 'Open Tournament' : tournament.eligibilityCategory}
+                                    </span>
+                                )}
+                                {tournament.registrationScope === 'city' && tournament.allowedCity && (
+                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                                        {tournament.allowedCity} Only
+                                    </span>
+                                )}
+                                {tournament.registrationScope === 'internal' && (
+                                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                                        Internal • Members Only
+                                    </span>
+                                )}
                             </div>
 
                             {/* Champion Banner */}
@@ -178,7 +209,7 @@ export default function PublicTournamentPage() {
 
                             {/* Registration CTA or Live Indicator */}
                             {isRegistrationOpen && !isFull ? (
-                                <Link href={`/tournaments/${params.id}/register`}>
+                                <Link href={`/tournaments/${tournament.slug || params.id}/register`}>
                                     <Button size="lg">Register as Player</Button>
                                 </Link>
                             ) : isRegistrationOpen && isFull ? (
@@ -339,22 +370,54 @@ export default function PublicTournamentPage() {
 
                     {/* TAB 3: PARTICIPANTS */}
                     {activeTab === 'participants' && (
-                        <section>
+                        <section className="space-y-4">
                             {registrations.length === 0 ? (
                                 <Card className="p-10 text-center text-text-muted">
                                     No participants registered yet.
                                 </Card>
                             ) : (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                                    {registrations.map((reg) => (
-                                        <Card key={reg._id} className="p-4 bg-surface/50 border-white/10">
-                                            <div className="font-semibold text-white">{reg.teamName}</div>
-                                            <div className="text-sm text-text-muted mt-1">
-                                                {reg.teamMembers.map(m => m.name).join(', ')}
+                                <>
+                                    <div className="flex items-center justify-between">
+                                        <h2 className="text-base font-bold text-white">
+                                            Registered Teams ({registrations.length})
+                                        </h2>
+                                        <ViewModeToggle value={participantsView} onChange={setParticipantsView} />
+                                    </div>
+
+                                    {participantsView === 'list' ? (
+                                        <Card className="p-0 overflow-hidden bg-surface/50 border-white/10">
+                                            <div className="divide-y divide-white/5">
+                                                {registrations.map((reg, idx) => (
+                                                    <div
+                                                        key={reg._id}
+                                                        className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-white/[0.02] transition-colors"
+                                                    >
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            <span className="w-7 h-7 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-primary flex items-center justify-center shrink-0">
+                                                                {idx + 1}
+                                                            </span>
+                                                            <span className="font-semibold text-white truncate">{reg.teamName}</span>
+                                                        </div>
+                                                        <div className="text-sm text-text-muted sm:text-right pl-10 sm:pl-0">
+                                                            {reg.teamMembers.map((m) => m.name).join(', ')}
+                                                        </div>
+                                                    </div>
+                                                ))}
                                             </div>
                                         </Card>
-                                    ))}
-                                </div>
+                                    ) : (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                                            {registrations.map((reg) => (
+                                                <Card key={reg._id} className="p-4 bg-surface/50 border-white/10">
+                                                    <div className="font-semibold text-white">{reg.teamName}</div>
+                                                    <div className="text-sm text-text-muted mt-1">
+                                                        {reg.teamMembers.map(m => m.name).join(', ')}
+                                                    </div>
+                                                </Card>
+                                            ))}
+                                        </div>
+                                    )}
+                                </>
                             )}
                         </section>
                     )}

@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
+import ViewModeToggle from '@/components/ui/ViewModeToggle';
 import { popup } from '@/store/usePopupStore';
 import { ShareRegistrationButton } from '@/components/tournament/ShareRegistrationWidget';
 import useRegistrationStore from '@/store/useRegistrationStore';
@@ -29,6 +30,7 @@ export default function RegistrationsManagementPage() {
     const [selectedReg, setSelectedReg] = useState(null);
     const [rejectModal, setRejectModal] = useState({ isOpen: false, id: null, name: '' });
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, id: null, name: '' });
+    const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
 
     useEffect(() => {
         if (params.id) {
@@ -173,7 +175,8 @@ export default function RegistrationsManagementPage() {
                     <h2 className="text-xl sm:text-2xl font-bold text-white mb-1">Teams</h2>
                     <p className="text-sm text-text-muted">Manage tournament teams and registrations</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <ViewModeToggle value={viewMode} onChange={setViewMode} />
                     <ShareRegistrationButton tournamentId={params.id} tournament={activeTournament} />
                     {canManage && (
                         <Button size="sm" onClick={() => setIsAddModalOpen(true)}>+ Add Team</Button>
@@ -293,7 +296,77 @@ export default function RegistrationsManagementPage() {
                 </div>
             )}
 
-            <div className="grid gap-4">
+            {viewMode === 'list' ? (
+                <Card className="p-0 overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                            <thead className="bg-white/5 text-text-muted text-xs uppercase font-semibold">
+                                <tr>
+                                    <th className="px-4 py-3.5">Team</th>
+                                    <th className="px-4 py-3.5">Players</th>
+                                    <th className="px-4 py-3.5">Fee</th>
+                                    <th className="px-4 py-3.5">Status</th>
+                                    <th className="px-4 py-3.5">Payment</th>
+                                    <th className="px-4 py-3.5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5">
+                                {registrations.map((reg) => (
+                                    <tr key={reg._id} className="hover:bg-white/[0.02] transition-colors">
+                                        <td className="px-4 py-3.5">
+                                            <div className="font-semibold text-white">{reg.teamName}</div>
+                                            <div className="text-xs text-text-muted">
+                                                {new Date(reg.registrationDate).toLocaleDateString()}
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-3.5 text-xs text-text-muted">
+                                            {reg.teamMembers?.map((m) => m.name).join(', ') || '—'}
+                                        </td>
+                                        <td className="px-4 py-3.5 font-semibold text-primary">
+                                            ₹{reg.paymentAmount || 0}
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${getStatusColor(reg.status)}`}>
+                                                {reg.status}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${getPaymentStatusColor(reg.paymentStatus)}`}>
+                                                {reg.paymentStatus}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <div className="flex items-center justify-end gap-2">
+                                                {canManage && reg.status === 'pending' && (
+                                                    <>
+                                                        <Button size="sm" onClick={() => handleApprove(reg._id)}>Approve</Button>
+                                                        <Button size="sm" variant="danger" onClick={() => handleRejectClick(reg)}>Reject</Button>
+                                                    </>
+                                                )}
+                                                {canManage && reg.paymentStatus === 'pending' && reg.status === 'approved' && (
+                                                    <Button size="sm" variant="secondary" onClick={() => handleMarkPaid(reg._id)}>
+                                                        Mark Paid
+                                                    </Button>
+                                                )}
+                                                {canManage && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleDeleteClick(reg)}
+                                                        className="px-2 py-1 text-xs text-text-muted hover:text-red-400 cursor-pointer"
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </Card>
+            ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {registrations.map((reg) => (
                     <Card key={reg._id} className="p-6">
                         <div className="space-y-4">
@@ -407,6 +480,7 @@ export default function RegistrationsManagementPage() {
                     </Card>
                 ))}
             </div>
+            )}
         </div>
     );
 }

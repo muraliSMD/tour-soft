@@ -3,7 +3,7 @@
 import { useState, useEffect, use } from 'react';
 import { notFound } from 'next/navigation';
 import Navbar from '@/components/Navbar';
-import { MapPin, Phone, Mail, Globe, Share2, Calendar, Trophy, Users } from 'lucide-react';
+import { MapPin, Phone, Mail, Globe, Share2, Check, Calendar, Trophy, Users } from 'lucide-react';
 import Link from 'next/link';
 
 export default function AcademyProfilePage({ params }) {
@@ -15,6 +15,29 @@ export default function AcademyProfilePage({ params }) {
   const [tournaments, setTournaments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [copied, setCopied] = useState(false);
+
+  const handleShareAcademy = async () => {
+    if (!academy || typeof window === 'undefined') return;
+    const slugOrId = academy.slug || academy._id;
+    const shareUrl = `${window.location.origin}/academies/${slugOrId}`;
+    const shareText = `Check out ${academy.name} on PlayNexa: ${shareUrl}`;
+    if (navigator?.share) {
+      try {
+        await navigator.share({ title: academy.name, text: shareText, url: shareUrl });
+        return;
+      } catch {
+        // User cancelled or share failed; fall through to copy
+      }
+    }
+    try {
+      await navigator.clipboard?.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -28,6 +51,9 @@ export default function AcademyProfilePage({ params }) {
           return;
         }
         setAcademy(academyData.data);
+        if (typeof window !== 'undefined' && academyData.data?.slug && id !== academyData.data.slug) {
+          window.history.replaceState(null, '', `/academies/${academyData.data.slug}`);
+        }
 
         // Fetch Tournaments
         const tourneyRes = await fetch(`/api/academies/${id}/tournaments`);
@@ -102,9 +128,14 @@ export default function AcademyProfilePage({ params }) {
                         )}
                     </div>
                 </div>
-                <div className="mb-4 hidden md:block">
-                     <button className="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-lg flex items-center transition">
-                        <Share2 className="w-4 h-4 mr-2" /> Share
+                <div className="mb-4">
+                     <button
+                        type="button"
+                        onClick={handleShareAcademy}
+                        className="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-lg flex items-center transition cursor-pointer"
+                     >
+                        {copied ? <Check className="w-4 h-4 mr-2 text-green-400" /> : <Share2 className="w-4 h-4 mr-2" />}
+                        {copied ? 'Link Copied' : 'Share'}
                      </button>
                 </div>
             </div>
@@ -165,7 +196,7 @@ export default function AcademyProfilePage({ params }) {
                 <div className="space-y-4">
                     {tournaments.map((tournament) => (
                         <Link 
-                            href={`/tournaments/${tournament._id}`} 
+                            href={`/tournaments/${tournament.slug || tournament._id}`} 
                             key={tournament._id}
                             className="block bg-neutral-800 rounded-xl p-6 hover:bg-neutral-750 transition border border-gray-800 group"
                         >

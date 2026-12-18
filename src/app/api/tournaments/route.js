@@ -2,8 +2,11 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Tournament from '@/models/Tournament';
 import User from '@/models/User';
+import Notification from '@/models/Notification';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
+import { ensureTournamentSlugs } from '@/lib/tournamentSlug';
+import { emitLiveUpdate } from '@/lib/liveEvents';
 import '@/models/Academy'; // Ensure Academy model is registered for populate
 
 // GET /api/tournaments
@@ -38,6 +41,8 @@ export async function GET(req) {
             tournaments = await Tournament.find(query).populate('academy').sort({ createdAt: -1 });
         }
 
+        await ensureTournamentSlugs(Tournament, tournaments);
+
         return NextResponse.json(tournaments);
     } catch (error) {
         console.error('Error fetching tournaments:', error);
@@ -54,7 +59,21 @@ export async function POST(req) {
         await connectDB();
 
         const body = await req.json();
-        const { title, game, format, maxParticipants, event, academy, startDate, endDate } = body;
+        const {
+            title,
+            game,
+            format,
+            maxParticipants,
+            event,
+            academy,
+            startDate,
+            endDate,
+            ageCategory = 'Open Age',
+            ageCutoffDate = null,
+            eligibilityCategory = 'Open',
+            registrationScope = 'open',
+            allowedCity = ''
+        } = body;
 
         if (!title || !game || !format) {
             return NextResponse.json({ message: 'Please add all required fields' }, { status: 400 });
@@ -64,11 +83,25 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Please select a badminton event' }, { status: 400 });
         }
 
+        const safeScope = ['open', 'city', 'internal'].includes(registrationScope)
+            ? registrationScope
+            : 'open';
+        const cleanAllowedCity = typeof allowedCity === 'string' ? allowedCity.trim() : '';
+
+        if (safeScope === 'city' && !cleanAllowedCity) {
+            return NextResponse.json(
+                { message: 'Please specify the allowed city for a city-based tournament' },
+                { status: 400 }
+            );
+        }
+
         // Resolve & validate tenant context (required for creating any tournament)
         const tenantCtx = await resolveTenantContext(req, user, {
             required: true,
             explicitAcademyId: academy || null
         });
+
+        const parsedCutoff = ageCutoffDate ? new Date(ageCutoffDate) : null;
 
         const tournament = await Tournament.create({
             tenantId: tenantCtx.tenantId,
@@ -79,9 +112,36 @@ export async function POST(req) {
             format,
             maxParticipants,
             event: game === 'Badminton' ? event : undefined,
+            ageCategory: (typeof ageCategory === 'string' && ageCategory.trim()) ? ageCategory.trim() : 'Open Age',
+            ageCutoffDate: parsedCutoff && !Number.isNaN(parsedCutoff.getTime()) ? parsedCutoff : null,
+            eligibilityCategory: (typeof eligibilityCategory === 'string' && eligibilityCategory.trim()) ? eligibilityCategory.trim() : 'Open',
+            registrationScope: safeScope,
+            allowedCity: safeScope === 'city' ? cleanAllowedCity : '',
             startDate,
             endDate
         });
+
+        // Broadcast new tournament notification to ALL other academies + trigger real-time bell refresh
+        try {
+            const hostName = tenantCtx.academy?.name || 'Partner Academy';
+            const tKey = tournament.slug || tournament._id;
+            await Notification.create({
+                type: 'community_tournament',
+                title: `New Tournament by ${hostName}`,
+                message: `${tournament.title} (${tournament.game}${tournament.event ? ` · ${tournament.event}` : ''}) — Share registration link with your players`,
+                href: '/dashboard/community-tournaments',
+                targetRoles: ['admin'],
+                excludeTenantId: tenantCtx.tenantId,
+                tournamentId: tournament._id,
+                sharePath: `/register/${tKey}`,
+                tournamentTitle: tournament.title,
+                academyName: hostName,
+                dedupeKey: `partner-tour-${tournament._id}`
+            });
+            emitLiveUpdate({ type: 'tournament-created', tournamentId: tournament._id });
+        } catch (notifErr) {
+            console.warn('Tournament broadcast notification skipped:', notifErr.message);
+        }
 
         return NextResponse.json(tournament, { status: 201 });
     } catch (error) {

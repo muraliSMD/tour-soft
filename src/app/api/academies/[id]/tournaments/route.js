@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Tournament from '@/models/Tournament';
 import Academy from '@/models/Academy';
+import { ensureTournamentSlugs } from '@/lib/tournamentSlug';
 
 export async function GET(request, { params }) {
   try {
@@ -24,6 +25,7 @@ export async function GET(request, { params }) {
 
     const tournaments = await Tournament.find({ tenantId: academy.tenantId })
       .sort({ createdAt: -1 });
+    await ensureTournamentSlugs(Tournament, tournaments);
 
     return NextResponse.json({ success: true, count: tournaments.length, data: tournaments });
   } catch (error) {

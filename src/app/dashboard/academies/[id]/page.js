@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect, use } from 'react';
-import { Loader2, Trophy, Users, Edit, Activity, Calendar, PlayCircle } from 'lucide-react';
+import { Loader2, Trophy, Users, Edit, Activity, Calendar, PlayCircle, ShieldCheck, ShieldOff } from 'lucide-react';
 import Loader from '@/components/ui/Loader';
+import AcademyTenantStatusModal from '@/components/academy/AcademyTenantStatusModal';
 import Link from 'next/link';
 import api from '@/lib/axios';
 
@@ -17,6 +18,7 @@ export default function AcademyOverviewPage({ params }) {
     const [tournaments, setTournaments] = useState([]);
     const [matches, setMatches] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [statusModalOpen, setStatusModalOpen] = useState(false);
 
     useEffect(() => {
         const fetchData = async () => {
@@ -72,12 +74,42 @@ export default function AcademyOverviewPage({ params }) {
                              <img src={academy.logo} className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl border-2 border-white/20 bg-surface object-cover shadow-xl" alt="Logo" />
                          )}
                          <div className="flex-1">
-                             <h1 className="text-xl sm:text-2xl font-bold text-white leading-tight drop-shadow-md">{academy.name}</h1>
-                             <p className="text-white/80 text-xs sm:text-sm font-medium">{academy.location?.city || 'No Location'} • {academy.sports?.join(', ') || 'Sports Academy'}</p>
+                             <div className="flex flex-wrap items-center gap-2">
+                                 <h1 className="text-xl sm:text-2xl font-bold text-white leading-tight drop-shadow-md">{academy.name}</h1>
+                                 <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase border ${
+                                     academy.isActive !== false
+                                         ? 'bg-green-500/20 text-green-300 border-green-500/35'
+                                         : 'bg-red-500/20 text-red-300 border-red-500/40'
+                                 }`}>
+                                     {academy.isActive !== false ? 'Tenant Active' : 'Tenant Deactivated'}
+                                 </span>
+                             </div>
+                             <p className="text-white/80 text-xs sm:text-sm font-medium mt-0.5">
+                                 {academy.location?.city || 'No Location'} • {academy.sports?.join(', ') || 'Sports Academy'}
+                                 {academy.tenantId ? ` • ${academy.tenantId}` : ''}
+                             </p>
                          </div>
                     </div>
                 </div>
             </div>
+
+            {academy.isActive === false && (
+                <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-sm text-red-300 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <strong>Academy Deactivated:</strong>{' '}
+                        {academy.deactivatedReason || 'Academy admins and internal users cannot log in until reactivated.'}
+                    </div>
+                    {user?.role === 'owner' && (
+                        <button
+                            type="button"
+                            onClick={() => setStatusModalOpen(true)}
+                            className="px-3.5 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white text-xs font-bold cursor-pointer"
+                        >
+                            Activate Subscription &amp; Tenant
+                        </button>
+                    )}
+                </div>
+            )}
 
             {/* Quick Actions */}
              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
@@ -94,9 +126,33 @@ export default function AcademyOverviewPage({ params }) {
                         <Link href={`/dashboard/academies/${id}/settings`} className="bg-surface hover:bg-surface-highlight border border-white/5 text-white p-4 rounded-xl flex items-center justify-center gap-2 font-medium transition">
                             <Edit className="w-5 h-5" /> Edit Details
                         </Link>
+                        {user?.role === 'owner' && (
+                            <button
+                                type="button"
+                                onClick={() => setStatusModalOpen(true)}
+                                className={`p-4 rounded-xl flex items-center justify-center gap-2 font-semibold border transition cursor-pointer ${
+                                    academy.isActive !== false
+                                        ? 'bg-red-500/10 hover:bg-red-500/20 border-red-500/30 text-red-400'
+                                        : 'bg-green-500/15 hover:bg-green-500/25 border-green-500/30 text-green-400'
+                                }`}
+                            >
+                                {academy.isActive !== false ? <ShieldOff className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
+                                {academy.isActive !== false ? 'Deactivate Tenant' : 'Activate Tenant'}
+                            </button>
+                        )}
                     </>
                 )}
             </div>
+
+            {statusModalOpen && (
+                <AcademyTenantStatusModal
+                    academy={academy}
+                    onClose={() => setStatusModalOpen(false)}
+                    onUpdated={(updated) => {
+                        if (updated) setAcademy((prev) => ({ ...prev, ...updated }));
+                    }}
+                />
+            )}
 
             {/* Detailed Stats */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -137,7 +193,7 @@ export default function AcademyOverviewPage({ params }) {
                 ) : (
                     <div className="divide-y divide-white/5">
                         {tournaments.slice(0, 5).map(t => (
-                            <Link key={t._id} href={`/dashboard/tournaments/${t._id}`} className="block p-4 hover:bg-white/5 transition">
+                            <Link key={t._id} href={`/dashboard/tournaments/${t.slug || t._id}`} className="block p-4 hover:bg-white/5 transition">
                                 <div className="flex justify-between items-center">
                                     <div>
                                         <div className="font-medium text-white line-clamp-1">{t.title}</div>

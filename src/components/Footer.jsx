@@ -53,11 +53,19 @@ const Footer = () => {
                 
                 <div className="border-t border-white/5 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
                     <p className="text-text-muted text-sm">
-                        &copy; {new Date().getFullYear()} TorSoft. All rights reserved.
+                        &copy; {new Date().getFullYear()} Play Nexa. All rights reserved.
                     </p>
-                    <div className="flex gap-4">
-                         {/* Social icons placeholders */}
-                    </div>
+                    <p className="text-text-muted text-sm text-center md:text-right">
+                        Designed and developed by{' '}
+                        <a
+                            href="https://nexaifi.com"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-primary hover:underline font-medium"
+                        >
+                            Nex AI Future Innovation
+                        </a>
+                    </p>
                 </div>
             </div>
         </footer>

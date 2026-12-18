@@ -6,6 +6,7 @@ import { Plus, Search, Users, Trophy, CheckCircle, XCircle, DollarSign, X } from
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
+import ViewModeToggle from '@/components/ui/ViewModeToggle';
 import api from '@/lib/axios';
 import { popup } from '@/store/usePopupStore';
 
@@ -16,6 +17,7 @@ export default function TeamsPage() {
     const [search, setSearch] = useState('');
     const [selectedTournament, setSelectedTournament] = useState('');
     const [isAddOpen, setIsAddOpen] = useState(false);
+    const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
 
@@ -145,10 +147,13 @@ export default function TeamsPage() {
                     <h1 className="text-xl sm:text-2xl font-bold text-white">Teams & Registrations</h1>
                     <p className="text-sm text-text-muted">Manage registered teams across your academy&apos;s tournaments.</p>
                 </div>
-                <Button onClick={() => setIsAddOpen(true)} className="w-full sm:w-auto flex items-center justify-center gap-2">
-                    <Plus size={18} />
-                    Add Team
-                </Button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <ViewModeToggle value={viewMode} onChange={setViewMode} />
+                    <Button onClick={() => setIsAddOpen(true)} className="w-full sm:w-auto flex items-center justify-center gap-2">
+                        <Plus size={18} />
+                        Add Team
+                    </Button>
+                </div>
             </div>
 
             {error && (
@@ -194,6 +199,96 @@ export default function TeamsPage() {
                     {tournaments.length > 0 && (
                         <Button onClick={() => setIsAddOpen(true)}>+ Add First Team</Button>
                     )}
+                </Card>
+            ) : viewMode === 'list' ? (
+                <Card className="p-0 overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                            <thead className="bg-white/5 text-text-muted text-xs uppercase font-semibold">
+                                <tr>
+                                    <th className="px-4 py-3.5">Team &amp; Tournament</th>
+                                    <th className="px-4 py-3.5">Players</th>
+                                    <th className="px-4 py-3.5">City &amp; Fee</th>
+                                    <th className="px-4 py-3.5">Status</th>
+                                    <th className="px-4 py-3.5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5">
+                                {filteredTeams.map((team) => (
+                                    <tr key={team._id} className="hover:bg-white/[0.02] transition-colors">
+                                        <td className="px-4 py-3.5">
+                                            <div className="font-bold text-white">{team.teamName}</div>
+                                            {team.tournament ? (
+                                                <Link
+                                                    href={`/dashboard/tournaments/${team.tournament.slug || team.tournament._id}`}
+                                                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-0.5"
+                                                >
+                                                    <Trophy size={12} />
+                                                    {team.tournament.title}
+                                                </Link>
+                                            ) : (
+                                                <span className="text-xs text-text-muted">Unknown Tournament</span>
+                                            )}
+                                        </td>
+                                        <td className="px-4 py-3.5 text-xs text-text-muted">
+                                            {team.teamMembers?.map((m) => `${m.name}${m.phone ? ` (${m.phone})` : ''}`).join(', ')}
+                                        </td>
+                                        <td className="px-4 py-3.5 text-xs text-text-muted">
+                                            {team.city ? `${team.city} · ` : ''}₹{team.paymentAmount || 0}
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <div className="flex flex-wrap gap-1.5">
+                                                <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${
+                                                    team.status === 'approved' ? 'bg-green-500/10 text-green-400' :
+                                                    team.status === 'rejected' ? 'bg-red-500/10 text-red-400' :
+                                                    'bg-yellow-500/10 text-yellow-400'
+                                                }`}>
+                                                    {team.status}
+                                                </span>
+                                                <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${
+                                                    team.paymentStatus === 'completed' ? 'bg-blue-500/10 text-blue-400' :
+                                                    'bg-white/5 text-text-muted'
+                                                }`}>
+                                                    {team.paymentStatus === 'completed' ? 'Paid' : 'Unpaid'}
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <div className="flex items-center justify-end gap-1.5">
+                                                {team.status !== 'approved' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleApprove(team._id)}
+                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-green-500/10 text-green-400 hover:bg-green-500/20 cursor-pointer"
+                                                    >
+                                                        <CheckCircle size={13} /> Approve
+                                                    </button>
+                                                )}
+                                                {team.status === 'pending' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleReject(team._id)}
+                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-red-500/10 text-red-400 hover:bg-red-500/20 cursor-pointer"
+                                                    >
+                                                        <XCircle size={13} /> Reject
+                                                    </button>
+                                                )}
+                                                {team.paymentStatus !== 'completed' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleMarkPaid(team._id)}
+                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 cursor-pointer"
+                                                    >
+                                                        <DollarSign size={13} /> Paid
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </Card>
             ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

@@ -121,6 +121,13 @@ const Sidebar = ({ isOpen }) => {
                             </svg>
                             {isOpen && <span className="font-medium whitespace-nowrap">Demo Requests</span>}
                         </Link>
+
+                        <Link href={to('/support')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+                            </svg>
+                            {isOpen && <span className="font-medium whitespace-nowrap">Support Tickets</span>}
+                        </Link>
                     </>
                 )}
 
@@ -137,6 +144,23 @@ const Sidebar = ({ isOpen }) => {
                         <Link href={to('/tournaments')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                             <TrophyIcon />
                             {isOpen && <span className="font-medium whitespace-nowrap">Tournaments</span>}
+                        </Link>
+
+                        <Link
+                            href={to('/live-tv')}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`flex items-center gap-3 px-3 py-2 text-red-400 hover:text-red-300 hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
+                        >
+                            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                            </svg>
+                            {isOpen && (
+                                <span className="font-medium whitespace-nowrap flex items-center gap-2">
+                                    Live TV
+                                    <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                                </span>
+                            )}
                         </Link>
 
                         <Link href={to('/community-tournaments')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
@@ -185,18 +209,47 @@ const Sidebar = ({ isOpen }) => {
                             </svg>
                             {isOpen && <span className="font-medium whitespace-nowrap">All Users</span>}
                         </Link>
+
+                        <Link href={to('/support')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+                            </svg>
+                            {isOpen && <span className="font-medium whitespace-nowrap">Support &amp; Help</span>}
+                        </Link>
                     </>
                 )}
 
                 {/* Referee Specific Links */}
                 {user?.role === 'referee' && (
-                    <Link
-                        href={to('/referee/matches')}
-                        className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
-                    >
-                        <TrophyIcon />
-                        {isOpen && <span className="font-medium whitespace-nowrap">My Matches</span>}
-                    </Link>
+                    <>
+                        <Link
+                            href={to('/referee/matches')}
+                            className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
+                        >
+                            <TrophyIcon />
+                            {isOpen && <span className="font-medium whitespace-nowrap">My Matches</span>}
+                        </Link>
+                        <Link
+                            href={to('/live-tv')}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`flex items-center gap-3 px-3 py-2 text-red-400 hover:text-red-300 hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
+                        >
+                            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                            </svg>
+                            {isOpen && <span className="font-medium whitespace-nowrap">Live TV</span>}
+                        </Link>
+                        <Link
+                            href={to('/support')}
+                            className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
+                        >
+                            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+                            </svg>
+                            {isOpen && <span className="font-medium whitespace-nowrap">Support &amp; Help</span>}
+                        </Link>
+                    </>
                 )}
 
                 {/* Player Specific Links */}
@@ -234,6 +287,16 @@ const Sidebar = ({ isOpen }) => {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                             </svg>
                             {isOpen && <span className="font-medium whitespace-nowrap">My Profile</span>}
+                        </Link>
+
+                        <Link
+                            href={to('/support')}
+                            className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}
+                        >
+                            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+                            </svg>
+                            {isOpen && <span className="font-medium whitespace-nowrap">Support &amp; Help</span>}
                         </Link>
                     </>
                 )}

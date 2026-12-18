@@ -3,6 +3,9 @@ import connectDB from '@/lib/db';
 import Member from '@/models/Member';
 import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
+import { ensureModelSlugs } from '@/lib/slugs';
+
+const MEMBER_RESERVED_SLUGS = new Set(['add', 'attendance', 'new', 'edit']);
 
 // GET /api/members
 export async function GET(req) {
@@ -23,6 +26,11 @@ export async function GET(req) {
         filter = withTenantFilter(tenantCtx.tenantId, filter);
 
         const members = await Member.find(filter).sort({ name: 1 });
+        await ensureModelSlugs(Member, members, {
+            scopeKey: 'tenantId',
+            reserved: MEMBER_RESERVED_SLUGS,
+            fallback: 'member'
+        });
         return NextResponse.json(members);
     } catch (error) {
         console.error('Error fetching members:', error);

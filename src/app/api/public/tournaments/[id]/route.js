@@ -1,30 +1,27 @@
 import { NextResponse } from 'next/server';
-import mongoose from 'mongoose';
 import connectDB from '@/lib/db';
 import Tournament from '@/models/Tournament';
 import Registration from '@/models/Registration';
+import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 import '@/models/Academy';
 
-// GET /api/public/tournaments/[id]
+// GET /api/public/tournaments/[id] (supports both slug and ObjectId)
 export async function GET(req, { params }) {
     try {
         await connectDB();
         const { id } = await params;
 
-        if (!mongoose.Types.ObjectId.isValid(id)) {
-            return NextResponse.json({ message: 'Invalid tournament link' }, { status: 400 });
-        }
-
-        const tournament = await Tournament.findById(id)
-            .select('title game format event status startDate endDate maxParticipants entryFee currency academy tenantId')
-            .populate('academy', 'name slug tenantId location logo');
+        const tournament = await findTournamentByIdOrSlug(Tournament, id, {
+            select: 'title slug game format event ageCategory ageCutoffDate eligibilityCategory registrationScope allowedCity status startDate endDate maxParticipants entryFee currency academy tenantId',
+            populate: { path: 'academy', select: 'name slug tenantId location logo' }
+        });
 
         if (!tournament) {
             return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
         }
 
         const registeredCount = await Registration.countDocuments({
-            tournament: id,
+            tournament: tournament._id,
             status: { $ne: 'rejected' }
         });
 

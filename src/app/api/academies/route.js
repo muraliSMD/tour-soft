@@ -5,6 +5,7 @@ import User from '@/models/User';
 import { protect } from '@/lib/auth';
 import { generateTenantId } from '@/lib/tenant';
 import { toSlug, RESERVED_SLUGS } from '@/lib/routes';
+import { generateUniqueSlug } from '@/lib/slugs';
 
 // GET /api/academies
 export async function GET(request) {
@@ -42,24 +43,41 @@ export async function GET(request) {
                 };
             }
         } else {
-            // Player sees public academies
-            query = {};
+            // Player sees only active public academies
+            query = { isActive: { $ne: false } };
         }
     } else {
-        query = {};
+        query = { isActive: { $ne: false } };
     }
 
     // Apply strict selection for public feed to avoid leaking sensitive internal fields (if any)
+    const selectFields = user?.role === 'owner'
+      ? 'tenantId name slug logo location sports isVerified isActive deactivatedAt deactivatedReason activatedAt subscription owner description gallery bannerImage'
+      : 'tenantId name slug logo location sports isVerified isActive subscription.plan subscription.status owner description gallery bannerImage';
+
     const academies = await Academy.find(query)
-      .select('tenantId name slug logo location sports isVerified owner description gallery bannerImage')
+      .select(selectFields)
       .sort({ createdAt: -1 });
 
-    // Lazy backfill tenantId for any pre-migration academy missing one
+    // Lazy backfill tenantId & slug for any pre-migration academy missing them
     for (const academy of academies) {
+      const updates = {};
       if (!academy.tenantId) {
         const newTenantId = generateTenantId();
-        await Academy.updateOne({ _id: academy._id }, { $set: { tenantId: newTenantId } });
+        updates.tenantId = newTenantId;
         academy.tenantId = newTenantId;
+      }
+      if (!academy.slug && academy.name) {
+        const newSlug = await generateUniqueSlug(Academy, academy.name, {
+          excludeId: academy._id,
+          reserved: RESERVED_SLUGS,
+          fallback: 'academy'
+        });
+        updates.slug = newSlug;
+        academy.slug = newSlug;
+      }
+      if (Object.keys(updates).length > 0) {
+        await Academy.updateOne({ _id: academy._id }, { $set: updates });
       }
     }
 

@@ -694,7 +694,7 @@ export default function FeesManagementPage() {
                                                             {isPaid ? 'Edit' : 'Collect'}
                                                         </Button>
                                                         <Link
-                                                            href={to(`/indoor-players/${row._id}`)}
+                                                            href={to(`/indoor-players/${row.slug || row._id}`)}
                                                             className="p-2 text-text-muted hover:text-white rounded-lg hover:bg-white/5"
                                                             title="View full payment history"
                                                         >

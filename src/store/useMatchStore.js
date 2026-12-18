@@ -118,6 +118,23 @@ const useMatchStore = create((set) => ({
         }
     },
 
+    setTargetScore: async (matchId, targetScore) => {
+        set({ isError: false });
+        try {
+            const response = await api.put(`/matches/${matchId}`, { targetScore });
+            set((state) => ({
+                activeMatch: response.data,
+                matches: state.matches.map((m) => (m._id === matchId ? response.data : m)),
+                isSuccess: true
+            }));
+            return response.data;
+        } catch (error) {
+            const message = error.response?.data?.message || error.message;
+            set({ isError: true, message });
+            throw error;
+        }
+    },
+
     controlTimer: async (matchId, action) => {
         set({ isError: false });
         try {

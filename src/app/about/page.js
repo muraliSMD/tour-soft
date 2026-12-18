@@ -16,7 +16,7 @@ export default function AboutPage() {
             Empowering Sports Communities
           </h1>
           <p className="text-xl text-text-muted leading-relaxed">
-            At TorSoft, our mission is to simplify sports management so that organizers, coaches, and players can focus on what they love—the game.
+            At Play Nexa, our mission is to simplify sports management so that organizers, coaches, and players can focus on what they love—the game.
           </p>
         </div>
 
@@ -24,7 +24,7 @@ export default function AboutPage() {
         <div className="prose prose-invert max-w-none mb-16">
             <h2 className="text-2xl font-bold text-white mb-4">Our Story</h2>
             <p className="text-text-muted mb-4">
-                Founded in 2026, TorSoft emerged from a simple need: managing local badminton tournaments without the chaos of spreadsheets and paper brackets. What started as a small tool has grown into a comprehensive platform serving academies and tournament organizers worldwide.
+                Founded in 2026, Play Nexa emerged from a simple need: managing local badminton tournaments without the chaos of spreadsheets and paper brackets. What started as a small tool has grown into a comprehensive platform serving academies and tournament organizers worldwide.
             </p>
             <p className="text-text-muted">
                 We believe that technology should be an enabler, not a hurdle. That&apos;s why we build tools that are intuitive, powerful, and accessible to everyone from small clubs to professional leagues.
@@ -51,8 +51,8 @@ export default function AboutPage() {
             <p className="text-text-muted mb-6">
                 Have questions or need a custom solution? We&apos;d love to hear from you.
             </p>
-            <a href="mailto:contact@torsoft.com" className="text-primary hover:text-primary-light font-medium text-lg">
-                contact@torsoft.com
+            <a href="mailto:contact@playnexa.com" className="text-primary hover:text-primary-light font-medium text-lg">
+                contact@playnexa.com
             </a>
         </div>
 

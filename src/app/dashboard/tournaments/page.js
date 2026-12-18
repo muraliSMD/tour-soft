@@ -74,7 +74,7 @@ export default function TournamentsListPage() {
                                 </div>
                                 <div>
                                     <h3 className="text-lg font-semibold text-white group-hover:text-primary transition-colors">
-                                        <Link href={isOwner ? `/tournaments/${t._id}` : `/dashboard/tournaments/${t._id}`} className="focus:outline-none">
+                                        <Link href={isOwner ? `/tournaments/${t.slug || t._id}` : `/dashboard/tournaments/${t.slug || t._id}`} className="focus:outline-none">
                                             {t.title}
                                         </Link>
                                     </h3>
@@ -86,6 +86,32 @@ export default function TournamentsListPage() {
                                             </>
                                         )}
                                         <span>{t.game}{t.event ? ` • ${t.event}` : ''}</span>
+                                        {t.ageCategory && t.ageCategory !== 'Open Age' && (
+                                            <>
+                                                <span className="w-1 h-1 rounded-full bg-white/20"></span>
+                                                <span className="text-purple-300 font-semibold">{t.ageCategory}</span>
+                                            </>
+                                        )}
+                                        {t.eligibilityCategory && (
+                                            <>
+                                                <span className="w-1 h-1 rounded-full bg-white/20"></span>
+                                                <span className="text-secondary font-medium">
+                                                    {t.eligibilityCategory === 'Open' ? 'Open' : t.eligibilityCategory}
+                                                </span>
+                                            </>
+                                        )}
+                                        {t.registrationScope === 'city' && t.allowedCity && (
+                                            <>
+                                                <span className="w-1 h-1 rounded-full bg-white/20"></span>
+                                                <span className="text-blue-400 font-medium">{t.allowedCity} Only</span>
+                                            </>
+                                        )}
+                                        {t.registrationScope === 'internal' && (
+                                            <>
+                                                <span className="w-1 h-1 rounded-full bg-white/20"></span>
+                                                <span className="text-amber-400 font-medium">Internal (Members)</span>
+                                            </>
+                                        )}
                                         <span className="w-1 h-1 rounded-full bg-white/20"></span>
                                         <span>{t.maxParticipants} max</span>
                                         {t.startDate && (
@@ -106,7 +132,7 @@ export default function TournamentsListPage() {
                                 }`}>
                                     {t.status === 'Draft' ? 'Open' : t.status}
                                 </span>
-                                <Link href={isOwner ? `/tournaments/${t._id}` : `/dashboard/tournaments/${t._id}`}>
+                                <Link href={isOwner ? `/tournaments/${t.slug || t._id}` : `/dashboard/tournaments/${t.slug || t._id}`}>
                                     <Button variant="secondary" size="sm">{isOwner ? 'View' : 'Manage'}</Button>
                                 </Link>
                             </div>

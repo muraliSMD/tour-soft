@@ -5,7 +5,7 @@ import crypto from 'crypto';
  * Basic (free) plans remain active; Pro plans check active/trial expiry.
  */
 export function isSubscriptionActive(academy) {
-    if (!academy) return false;
+    if (!academy || academy.isActive === false) return false;
     const sub = academy.subscription;
     if (!sub || sub.plan === 'Basic') return true;
 

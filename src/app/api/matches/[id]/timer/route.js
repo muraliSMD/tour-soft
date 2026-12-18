@@ -35,6 +35,7 @@ export async function PUT(req, { params }) {
 
         const body = await req.json();
         const action = body?.action;
+        const requestedTarget = body?.targetScore !== undefined ? Number(body.targetScore) : null;
 
         if (!['start', 'pause', 'resume'].includes(action)) {
             return NextResponse.json({ message: 'Invalid timer action (expected start, pause, or resume)' }, { status: 400 });
@@ -43,6 +44,22 @@ export async function PUT(req, { params }) {
         const now = new Date();
         if (action === 'start' || action === 'resume') {
             if (match.status === 'pending') {
+                if (requestedTarget !== null) {
+                    if (![21, 30].includes(requestedTarget)) {
+                        return NextResponse.json(
+                            { message: 'Winning points must be 21 or 30' },
+                            { status: 400 }
+                        );
+                    }
+                    match.targetScore = requestedTarget;
+                    match.targetScoreConfirmed = true;
+                }
+                if (!match.targetScoreConfirmed) {
+                    return NextResponse.json(
+                        { message: 'Please select winning points (21 or 30) before starting the match timer' },
+                        { status: 400 }
+                    );
+                }
                 match.status = 'in-progress';
             }
             startOrResumeTimer(match, now);

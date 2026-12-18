@@ -105,7 +105,7 @@ export default function AdminDetailsPage() {
             {activeTab === 'tournaments' && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {tournaments.map((tournament) => (
-                         <Link key={tournament._id} href={`/dashboard/tournaments/${tournament._id}`}>
+                         <Link key={tournament._id} href={`/dashboard/tournaments/${tournament.slug || tournament._id}`}>
                             <Card className="group hover:border-primary/30 transition-colors cursor-pointer">
                                 <div className="flex items-start justify-between mb-4">
                                     <div className="flex items-center gap-4">

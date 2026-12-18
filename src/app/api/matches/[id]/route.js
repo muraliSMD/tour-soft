@@ -60,9 +60,37 @@ export async function PUT(req, { params }) {
         }
 
         const body = await req.json();
-        const { status, winner } = body;
+        const { status, winner, targetScore } = body;
+
+        if (targetScore !== undefined) {
+            const parsedTarget = Number(targetScore);
+            if (![21, 30].includes(parsedTarget)) {
+                return NextResponse.json(
+                    { message: 'Target winning points must be either 21 or 30' },
+                    { status: 400 }
+                );
+            }
+            const hasPoints =
+                (match.team1?.score || 0) > 0 ||
+                (match.team2?.score || 0) > 0 ||
+                (match.scoreHistory?.length || 0) > 0;
+            if (match.status !== 'pending' || hasPoints) {
+                return NextResponse.json(
+                    { message: 'Winning points can only be changed before the match starts' },
+                    { status: 400 }
+                );
+            }
+            match.targetScore = parsedTarget;
+            match.targetScoreConfirmed = true;
+        }
 
         if (status) {
+            if (status === 'in-progress' && match.status === 'pending' && !match.targetScoreConfirmed) {
+                return NextResponse.json(
+                    { message: 'Please select winning points (21 or 30) before starting the match' },
+                    { status: 400 }
+                );
+            }
             match.status = status;
             if (status === 'in-progress') {
                 startOrResumeTimer(match, new Date());

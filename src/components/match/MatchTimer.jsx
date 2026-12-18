@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Clock, Pause, Play } from 'lucide-react';
 import { getMatchElapsedSeconds, formatMatchDuration } from '@/lib/matchTimer';
 
-export default function MatchTimer({ match, canControl = false, onControl, compact = false }) {
+export default function MatchTimer({ match, canControl = false, onControl, compact = false, disabledStart = false, disabledStartTitle = 'Select winning points (21 or 30) first' }) {
     const [nowMs, setNowMs] = useState(() => Date.now());
     const [busy, setBusy] = useState(false);
 
@@ -89,8 +89,9 @@ export default function MatchTimer({ match, canControl = false, onControl, compa
                         <button
                             type="button"
                             onClick={() => handleAction(match?.status === 'pending' ? 'start' : 'resume')}
-                            disabled={busy}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-500/15 hover:bg-green-500/25 text-green-400 border border-green-500/30 transition-colors cursor-pointer disabled:opacity-50"
+                            disabled={busy || (match?.status === 'pending' && disabledStart)}
+                            title={match?.status === 'pending' && disabledStart ? disabledStartTitle : undefined}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-500/15 hover:bg-green-500/25 text-green-400 border border-green-500/30 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                             <Play className="w-3.5 h-3.5" />
                             {busy ? 'Starting...' : (match?.status === 'pending' ? 'Start Timer' : 'Resume')}

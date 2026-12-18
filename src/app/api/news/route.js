@@ -75,7 +75,7 @@ export async function GET(req) {
 
         const response = await fetch(rssUrl, {
             headers: {
-                'User-Agent': 'Mozilla/5.0 (compatible; TorSoftNewsBot/1.0)'
+                'User-Agent': 'Mozilla/5.0 (compatible; PlayNexaNewsBot/1.0)'
             },
             next: { revalidate: 900 } // Cache for 15 minutes
         });
