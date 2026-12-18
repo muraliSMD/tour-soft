@@ -8,7 +8,7 @@ import Registration from '@/models/Registration';
 import Match from '@/models/Match';
 import { protect } from '@/lib/auth';
 import { computeGlobalPlayerRankings } from '@/lib/playerRanking';
-import { ensureModelSlugs } from '@/lib/slugs';
+import { ensureModelSlugs, buildAcademyLookup } from '@/lib/slugs';
 
 /**
  * Sync non-training players from Users (role: 'player') and Members (type: 'player')
@@ -154,7 +154,18 @@ export async function GET(req) {
         const sport = searchParams.get('sport') || '';
 
         const filter = { isActive: { $ne: false } };
-        if (academyId) filter.academy = academyId;
+        if (academyId) {
+            const lookup = buildAcademyLookup(academyId);
+            if (lookup._id) {
+                filter.academy = lookup._id;
+            } else {
+                const academyDoc = await Academy.findOne(lookup).select('_id').lean();
+                if (!academyDoc) {
+                    return NextResponse.json({ success: true, count: 0, players: [] });
+                }
+                filter.academy = academyDoc._id;
+            }
+        }
         if (sport) filter.sports = sport;
 
         const [players, registrations, matches, globalRankings] = await Promise.all([

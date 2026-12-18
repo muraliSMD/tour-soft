@@ -124,3 +124,14 @@ export async function findModelByIdOrSlug(Model, idOrSlug, options = {}) {
 
     return doc;
 }
+
+/**
+ * Build a MongoDB query for an Academy reference that may be an ObjectId,
+ * a `ten_...` tenantId, or a URL slug.
+ */
+export function buildAcademyLookup(ref) {
+    const raw = decodeURIComponent(String(ref || '')).trim();
+    if (/^[0-9a-fA-F]{24}$/.test(raw)) return { _id: raw };
+    if (raw.startsWith('ten_')) return { tenantId: raw };
+    return { slug: raw.toLowerCase() };
+}

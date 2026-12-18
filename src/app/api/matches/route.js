@@ -6,6 +6,8 @@ import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, withTenantFilter, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
 import Academy from '@/models/Academy';
+import { buildAcademyLookup } from '@/lib/slugs';
+import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 
 // Ensure models are registered
 import '@/models/Tournament';
@@ -41,7 +43,7 @@ export async function GET(req) {
         let matches;
         
         if (academyId) {
-             const academy = await Academy.findById(academyId).select('tenantId');
+             const academy = await Academy.findOne(buildAcademyLookup(academyId)).select('tenantId');
              if (academy?.tenantId) {
                  matches = await Match.find({ tenantId: academy.tenantId })
                     .populate('tournament', 'title game status')
@@ -106,7 +108,7 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Target score must be at least 1' }, { status: 400 });
         }
 
-        const tournamentDoc = await Tournament.findById(tournament);
+        const tournamentDoc = await findTournamentByIdOrSlug(Tournament, String(tournament));
         assertTenantAccess(tournamentDoc, tenantCtx);
 
         if (tournamentDoc.status === 'Completed') {
@@ -115,7 +117,7 @@ export async function POST(req) {
 
         const match = await Match.create({
             tenantId: tournamentDoc.tenantId,
-            tournament,
+            tournament: tournamentDoc._id,
             matchNumber: parsedMatchNum,
             team1: { name: cleanTeam1, score: 0 },
             team2: { name: cleanTeam2, score: 0 },
@@ -123,7 +125,7 @@ export async function POST(req) {
             group: group?.trim() || 'League'
         });
 
-        emitLiveUpdate({ type: 'match-created', tournamentId: tournament, matchId: match._id });
+        emitLiveUpdate({ type: 'match-created', tournamentId: tournamentDoc._id.toString(), matchId: match._id });
 
         return NextResponse.json(match, { status: 201 });
     } catch (error) {

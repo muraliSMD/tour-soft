@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import Academy from '@/models/Academy';
 import User from '@/models/User';
+import { buildAcademyLookup } from '@/lib/slugs';
 
 export class TenantError extends Error {
     constructor(message, status = 403) {
@@ -49,7 +50,7 @@ export async function resolveTenantContext(req, user, options = {}) {
     // Platform Owner: can switch tenant context via header/query/explicitAcademyId
     if (user.role === 'owner') {
         if (explicitAcademyId) {
-            const academy = await Academy.findById(explicitAcademyId);
+            const academy = await Academy.findOne(buildAcademyLookup(explicitAcademyId));
             if (!academy) {
                 throw new TenantError('Academy not found', 404);
             }

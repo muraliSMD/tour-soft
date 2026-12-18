@@ -6,6 +6,7 @@ import Tournament from '@/models/Tournament';
 import User from '@/models/User';
 import PlayerProfile from '@/models/PlayerProfile';
 import { protect } from '@/lib/auth';
+import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 
 // POST /api/public/registrations
 export async function POST(req) {
@@ -31,7 +32,7 @@ export async function POST(req) {
         const userId = authedUser._id;
 
 
-        const tournament = await Tournament.findById(tournamentId);
+        const tournament = await findTournamentByIdOrSlug(Tournament, String(tournamentId));
         if (!tournament) {
             return NextResponse.json({ message: 'Tournament not found' }, { status: 404 });
         }
@@ -50,7 +51,7 @@ export async function POST(req) {
         // Enforce tournament capacity
         if (tournament.maxParticipants) {
             const currentCount = await Registration.countDocuments({
-                tournament: tournamentId,
+                tournament: tournament._id,
                 status: { $ne: 'rejected' }
             });
             if (currentCount >= tournament.maxParticipants) {
@@ -59,14 +60,14 @@ export async function POST(req) {
         }
 
         // Check if team name exists in this tournament
-        const existingTeam = await Registration.findOne({ tournament: tournamentId, teamName: teamName });
+        const existingTeam = await Registration.findOne({ tournament: tournament._id, teamName: teamName });
         if (existingTeam) {
             return NextResponse.json({ message: 'Team name already registered' }, { status: 400 });
         }
 
         const registration = await Registration.create({
             tenantId: tournament.tenantId,
-            tournament: tournamentId,
+            tournament: tournament._id,
             teamName,
             teamMembers, // Expecting [{ name, phone, email }]
             city,
