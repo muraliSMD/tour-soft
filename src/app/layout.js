@@ -28,8 +28,11 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={inter.variable}>
-      <body className="bg-background text-text-main antialiased min-h-screen overflow-x-hidden">
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <body
+        suppressHydrationWarning
+        className="bg-background text-text-main antialiased min-h-screen overflow-x-hidden"
+      >
         {children}
         <GlobalPopup />
       </body>
