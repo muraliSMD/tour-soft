@@ -27,7 +27,7 @@ export async function GET(req) {
 
         let dbQuery = Tournament.find(query)
             .select('title slug game format event ageCategory ageCutoffDate eligibilityCategory registrationScope allowedCity status startDate endDate maxParticipants academy tenantId createdAt')
-            .populate('academy', 'name slug location logo')
+            .populate('academy', 'name slug location logo mapLink')
             .sort({ createdAt: -1 });
 
         if (limitParam > 0 && Number.isFinite(limitParam)) {

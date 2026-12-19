@@ -7,6 +7,7 @@ import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
+import { getAcademyCourtCount, allocateCourtNumber } from '@/lib/courts';
 
 // Ensure models are registered
 import '@/models/Match';
@@ -43,8 +44,10 @@ export async function POST(req, { params }) {
         await Match.deleteMany({ tournament: id });
 
         // Create Round 1 Matches
+        const numberOfCourts = await getAcademyCourtCount(tournament);
         const matchesToCreate = [];
         let matchNum = 1;
+        let courtSeq = 0;
 
         // Check Tournament Format
         // Use loose check to handle variations
@@ -153,6 +156,7 @@ export async function POST(req, { params }) {
                              tenantId: tournament.tenantId,
                              tournament: id,
                              matchNumber: matchNum++,
+                             courtNumber: allocateCourtNumber(courtSeq++, numberOfCourts),
                              team1: { name: poolParticipants[i].teamName, score: 0 },
                              team2: { name: poolParticipants[j].teamName, score: 0 },
                              targetScore: 21,
@@ -176,6 +180,7 @@ export async function POST(req, { params }) {
                         tenantId: tournament.tenantId,
                         tournament: id,
                         matchNumber: matchNum++,
+                        courtNumber: allocateCourtNumber(courtSeq++, numberOfCourts),
                         team1: { name: team1.teamName, score: 0 },
                         team2: { name: team2.teamName, score: 0 },
                         targetScore: 21,

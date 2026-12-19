@@ -14,7 +14,8 @@ import {
     UserPlus,
     Radio,
     Award,
-    RefreshCw
+    RefreshCw,
+    MapPin
 } from 'lucide-react';
 
 export default function HomeTournamentsSection() {
@@ -171,10 +172,23 @@ export default function HomeTournamentsSection() {
                                                     {t.title}
                                                 </h3>
                                                 {t.academy?.name && (
-                                                    <p className="text-xs text-primary/90 mt-1 flex items-center gap-1.5">
-                                                        <Building2 className="w-3.5 h-3.5" />
-                                                        {t.academy.name}
-                                                    </p>
+                                                    <div className="flex flex-wrap items-center gap-3 mt-1">
+                                                        <p className="text-xs text-primary/90 flex items-center gap-1.5">
+                                                            <Building2 className="w-3.5 h-3.5" />
+                                                            {t.academy.name}
+                                                        </p>
+                                                        {t.academy?.mapLink && (
+                                                            <a
+                                                                href={t.academy.mapLink}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                                                            >
+                                                                <MapPin className="w-3.5 h-3.5" />
+                                                                Get Directions ↗
+                                                            </a>
+                                                        )}
+                                                    </div>
                                                 )}
                                             </div>
                                             <Link href={`/tournaments/${t.slug || t._id}`} className="shrink-0">
@@ -392,6 +406,24 @@ export default function HomeTournamentsSection() {
                                                         {tournament.academy?.name || 'Partner Academy'}
                                                     </span>
                                                 </div>
+                                                {(tournament.academy?.location?.city || tournament.academy?.mapLink) && (
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <MapPin className="w-4 h-4 shrink-0 text-primary" />
+                                                        {tournament.academy?.location?.city && (
+                                                            <span className="truncate">{tournament.academy.location.city}</span>
+                                                        )}
+                                                        {tournament.academy?.mapLink && (
+                                                            <a
+                                                                href={tournament.academy.mapLink}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="text-xs font-semibold text-primary hover:underline"
+                                                            >
+                                                                View on Map ↗
+                                                            </a>
+                                                        )}
+                                                    </div>
+                                                )}
                                                 <div className="flex items-center gap-2">
                                                     <Calendar className="w-4 h-4 shrink-0 text-secondary" />
                                                     <span>

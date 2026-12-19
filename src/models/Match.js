@@ -15,6 +15,11 @@ const matchSchema = mongoose.Schema({
         type: Number,
         required: true
     },
+    courtNumber: {
+        type: Number,
+        default: null,
+        min: 1
+    },
     round: {
         type: Number,
         default: 1

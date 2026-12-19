@@ -3,7 +3,7 @@
 import { useState, useEffect, use } from 'react';
 import { notFound } from 'next/navigation';
 import Navbar from '@/components/Navbar';
-import { MapPin, Phone, Mail, Globe, Share2, Check, Calendar, Trophy, Users } from 'lucide-react';
+import { MapPin, Phone, Mail, Globe, Share2, Check, Calendar, Trophy, Users, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 
 export default function AcademyProfilePage({ params }) {
@@ -170,6 +170,20 @@ export default function AcademyProfilePage({ params }) {
                             <Globe className="w-4 h-4 mr-3 text-purple-500" />
                             <a href={academy.website} target="_blank" rel="noopener noreferrer" className="hover:text-white transition">
                                 Website
+                            </a>
+                        </div>
+                    )}
+                    {academy.mapLink && (
+                        <div className="pt-2">
+                            <a
+                                href={academy.mapLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center gap-2 w-full px-4 py-2.5 rounded-xl bg-primary/15 hover:bg-primary/25 text-primary border border-primary/35 text-sm font-bold transition"
+                            >
+                                <MapPin className="w-4 h-4" />
+                                Open in Google Maps
+                                <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                         </div>
                     )}

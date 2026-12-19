@@ -123,9 +123,11 @@ export async function POST(request) {
         'contactEmail',
         'contactPhone',
         'website',
+        'mapLink',
         'location',
         'socialLinks',
-        'sports'
+        'sports',
+        'numberOfCourts'
     ];
     const safePayload = {
         owner: user.id,
@@ -134,7 +136,22 @@ export async function POST(request) {
     };
     for (const field of allowedFields) {
         if (reqBody[field] !== undefined) {
-            if ((field === 'website' || field === 'contactEmail') && String(reqBody[field]).trim() === '') {
+            if ((field === 'website' || field === 'contactEmail' || field === 'mapLink') && String(reqBody[field]).trim() === '') {
+                continue;
+            }
+            if (field === 'mapLink') {
+                const cleanMap = String(reqBody[field]).trim();
+                if (!/^https?:\/\/.+/i.test(cleanMap)) {
+                    return NextResponse.json({ success: false, error: 'Map location link must start with http:// or https://' }, { status: 400 });
+                }
+                safePayload[field] = cleanMap;
+                continue;
+            }
+            if (field === 'numberOfCourts') {
+                const parsed = Math.floor(Number(reqBody[field]));
+                if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 50) {
+                    safePayload[field] = parsed;
+                }
                 continue;
             }
             safePayload[field] = reqBody[field];

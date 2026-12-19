@@ -8,6 +8,7 @@ import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
+import { getAcademyCourtCount, allocateCourtNumber } from '@/lib/courts';
 import {
     generateKnockoutDraw,
     insertPlayerIntoLastBye,
@@ -97,12 +98,16 @@ async function syncDrawToMatchCollection(drawDoc, tournament) {
         ]
     });
 
+    const numberOfCourts = await getAcademyCourtCount(tournament);
+    let courtSeq = 0;
     const createdDocs = [];
     for (const m of drawDoc.matches) {
+        const isBye = Boolean(m.isByeMatch);
         const created = await Match.create({
             tenantId: tournament.tenantId,
             tournament: tournament._id,
             matchNumber: m.matchNumber,
+            courtNumber: isBye ? null : allocateCourtNumber(courtSeq++, numberOfCourts),
             round: m.round,
             group: m.roundName,
             type: 'Knockout',

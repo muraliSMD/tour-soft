@@ -7,7 +7,7 @@ import Card from '@/components/ui/Card';
 import Link from 'next/link';
 import Button from '@/components/ui/Button';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
-import { Trophy, Calendar, Users, Building2, Search, UserPlus, RefreshCw } from 'lucide-react';
+import { Trophy, Calendar, Users, Building2, Search, UserPlus, RefreshCw, MapPin } from 'lucide-react';
 
 const STATUS_FILTERS = [
     { id: 'all', label: 'All Tournaments' },
@@ -230,6 +230,24 @@ export default function TournamentDetailsPage() {
                                                     {tournament.academy?.name || 'Partner Academy'}
                                                 </span>
                                             </div>
+                                            {(tournament.academy?.location?.city || tournament.academy?.mapLink) && (
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <MapPin className="w-4 h-4 shrink-0 text-primary" />
+                                                    {tournament.academy?.location?.city && (
+                                                        <span className="truncate">{tournament.academy.location.city}</span>
+                                                    )}
+                                                    {tournament.academy?.mapLink && (
+                                                        <a
+                                                            href={tournament.academy.mapLink}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="text-xs font-semibold text-primary hover:underline"
+                                                        >
+                                                            View on Map ↗
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            )}
                                             <div className="flex items-center gap-2">
                                                 <Calendar className="w-4 h-4 shrink-0 text-secondary" />
                                                 <span>

@@ -109,16 +109,33 @@ export async function PUT(request, { params }) {
         'contactEmail',
         'contactPhone',
         'website',
+        'mapLink',
         'location',
         'socialLinks',
-        'sports'
+        'sports',
+        'numberOfCourts'
     ];
     const safeUpdate = {};
     const unsetFields = {};
     for (const field of allowedFields) {
         if (reqBody[field] !== undefined) {
-            if ((field === 'website' || field === 'contactEmail') && String(reqBody[field]).trim() === '') {
+            if ((field === 'website' || field === 'contactEmail' || field === 'mapLink') && String(reqBody[field]).trim() === '') {
                 unsetFields[field] = 1;
+                continue;
+            }
+            if (field === 'mapLink') {
+                const cleanMap = String(reqBody[field]).trim();
+                if (!/^https?:\/\/.+/i.test(cleanMap)) {
+                    return NextResponse.json({ success: false, error: 'Map location link must start with http:// or https://' }, { status: 400 });
+                }
+                safeUpdate[field] = cleanMap;
+                continue;
+            }
+            if (field === 'numberOfCourts') {
+                const parsed = Math.floor(Number(reqBody[field]));
+                if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 50) {
+                    safeUpdate[field] = parsed;
+                }
                 continue;
             }
             safeUpdate[field] = reqBody[field];

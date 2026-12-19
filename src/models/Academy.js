@@ -57,6 +57,11 @@ const academySchema = mongoose.Schema({
             'Please use a valid URL with HTTP or HTTPS'
         ]
     },
+    mapLink: {
+        type: String,
+        trim: true,
+        default: ''
+    },
     location: {
         // GeoJSON Point
         type: {
@@ -85,6 +90,12 @@ const academySchema = mongoose.Schema({
         enum: ['Badminton'],
         default: 'Badminton'
     }],
+    numberOfCourts: {
+        type: Number,
+        default: 2,
+        min: [1, 'Academy must have at least 1 playing court'],
+        max: [50, 'Number of courts cannot exceed 50']
+    },
     isVerified: {
         type: Boolean,
         default: false
