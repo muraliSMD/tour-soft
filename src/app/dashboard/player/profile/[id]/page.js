@@ -2,13 +2,16 @@
 
 import React, { useEffect, useState, use } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Building2, MapPin, Trophy, Award, Users } from 'lucide-react';
+import { ArrowLeft, Building2, MapPin, Trophy, Award, Users, Mail } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
 import api from '@/lib/axios';
+import useAuthStore from '@/store/useAuthStore';
 
 export default function PlayerPublicProfilePage({ params }) {
     const { id } = use(params);
+    const { user } = useAuthStore();
+    const isSuperAdmin = user?.role === 'owner';
     const [data, setData] = useState(null);
     const [matchTab, setMatchTab] = useState('all');
     const [loading, setLoading] = useState(true);
@@ -72,6 +75,12 @@ export default function PlayerPublicProfilePage({ params }) {
                                 <Building2 size={14} className="text-primary" />
                                 {profile.academy?.name || profile.academyName || 'Independent Player'}
                             </span>
+                            {isSuperAdmin && profile.email && (
+                                <span className="inline-flex items-center gap-1.5 text-white/90">
+                                    <Mail size={14} className="text-primary" />
+                                    {profile.email}
+                                </span>
+                            )}
                             {profile.city && (
                                 <span className="inline-flex items-center gap-1.5">
                                     <MapPin size={14} />

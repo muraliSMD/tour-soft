@@ -1,6 +1,7 @@
 import { Inter } from "next/font/google";
 import "./globals.css";
 import GlobalPopup from "@/components/ui/GlobalPopup";
+import PresenceTracker from "@/components/PresenceTracker";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -34,6 +35,7 @@ export default function RootLayout({ children }) {
         className="bg-background text-text-main antialiased min-h-screen overflow-x-hidden"
       >
         {children}
+        <PresenceTracker />
         <GlobalPopup />
       </body>
     </html>

@@ -2,12 +2,15 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Search, Trophy, Building2, UserCircle, ArrowRight } from 'lucide-react';
+import { Search, Trophy, Building2, UserCircle, ArrowRight, Mail } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Loader from '@/components/ui/Loader';
 import api from '@/lib/axios';
+import useAuthStore from '@/store/useAuthStore';
 
 export default function PlayersDirectoryPage() {
+    const { user } = useAuthStore();
+    const isSuperAdmin = user?.role === 'owner';
     const [players, setPlayers] = useState([]);
     const [academies, setAcademies] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -46,6 +49,7 @@ export default function PlayersDirectoryPage() {
         const q = search.toLowerCase();
         return (
             p.name?.toLowerCase().includes(q) ||
+            (isSuperAdmin && p.email?.toLowerCase().includes(q)) ||
             p.city?.toLowerCase().includes(q) ||
             p.academy?.name?.toLowerCase().includes(q) ||
             p.sports?.some(s => s.toLowerCase().includes(q))
@@ -81,7 +85,7 @@ export default function PlayersDirectoryPage() {
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" size={18} />
                     <input
                         type="text"
-                        placeholder="Search by player, academy, sport, or city..."
+                        placeholder={isSuperAdmin ? "Search by player, email, academy, sport, or city..." : "Search by player, academy, sport, or city..."}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         className="w-full bg-background border border-white/10 rounded-lg pl-10 pr-4 py-2 text-sm text-white focus:outline-none focus:border-primary/50"
@@ -134,6 +138,12 @@ export default function PlayersDirectoryPage() {
                                         </div>
                                         <div className="min-w-0">
                                             <div className="font-semibold text-white truncate">{player.name}</div>
+                                            {isSuperAdmin && player.email && (
+                                                <div className="text-xs text-primary/90 flex items-center gap-1 truncate">
+                                                    <Mail size={11} className="shrink-0" />
+                                                    <span className="truncate">{player.email}</span>
+                                                </div>
+                                            )}
                                             <div className="text-xs text-text-muted flex items-center gap-1 truncate">
                                                 <Building2 size={12} />
                                                 {player.academy?.name || player.academyName || 'Independent'}
@@ -181,6 +191,7 @@ export default function PlayersDirectoryPage() {
                             <tr className="border-b border-white/5 bg-white/5 text-xs font-semibold text-text-muted uppercase tracking-wider">
                                 <th className="p-4 text-center w-20">Rank</th>
                                 <th className="p-4">Player</th>
+                                {isSuperAdmin && <th className="p-4">Email</th>}
                                 <th className="p-4">Academy</th>
                                 <th className="p-4 text-center">Points</th>
                                 <th className="p-4 text-center">Played</th>
@@ -192,7 +203,7 @@ export default function PlayersDirectoryPage() {
                         <tbody className="divide-y divide-white/5">
                             {filteredPlayers.length === 0 ? (
                                 <tr>
-                                    <td colSpan="8" className="p-8 text-center text-text-muted">
+                                    <td colSpan={isSuperAdmin ? 9 : 8} className="p-8 text-center text-text-muted">
                                         No players found.
                                     </td>
                                 </tr>
@@ -227,6 +238,18 @@ export default function PlayersDirectoryPage() {
                                                 </div>
                                             </div>
                                         </td>
+                                        {isSuperAdmin && (
+                                            <td className="p-4">
+                                                {player.email ? (
+                                                    <span className="inline-flex items-center gap-1.5 text-sm text-text-muted">
+                                                        <Mail size={13} className="text-primary shrink-0" />
+                                                        <span className="truncate max-w-[220px]">{player.email}</span>
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-xs text-text-muted italic">—</span>
+                                                )}
+                                            </td>
+                                        )}
                                         <td className="p-4">
                                             <div className="text-sm text-white font-medium">
                                                 {player.academy?.name || player.academyName || <span className="text-text-muted italic">Independent</span>}

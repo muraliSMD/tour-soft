@@ -99,9 +99,12 @@ export async function POST(req) {
             return NextResponse.json({ message: 'User already exists' }, { status: 400 });
         }
 
-        const requestedRole = role || 'player';
-        if (user.role !== 'owner' && (requestedRole === 'owner' || requestedRole === 'admin')) {
-            return NextResponse.json({ message: 'Not authorized to create owner or admin accounts' }, { status: 403 });
+        const requestedRole = role || (user.role === 'admin' ? 'referee' : 'player');
+        if (user.role !== 'owner' && requestedRole !== 'referee') {
+            return NextResponse.json(
+                { message: 'Academy admins can only create referee accounts' },
+                { status: 403 }
+            );
         }
 
         // Require stateless verified 6-digit Email OTP when creating an Admin account (zero pre-OTP DB writes)

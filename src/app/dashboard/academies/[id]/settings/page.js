@@ -102,11 +102,13 @@ export default function AcademySettingsPage({ params }) {
         contactEmail: '',
         contactPhone: '',
         website: '',
+        mapLink: '',
         city: '',
         logo: '',
         bannerImage: '',
         gallery: [],
         sports: [],
+        numberOfCourts: 2,
         street: '',
         state: '',
         zipcode: ''
@@ -128,11 +130,13 @@ export default function AcademySettingsPage({ params }) {
                     contactEmail: a.contactEmail || '',
                     contactPhone: a.contactPhone || '',
                     website: a.website || '',
+                    mapLink: a.mapLink || '',
                     city: a.location?.city || '',
                     logo: a.logo || '',
                     bannerImage: a.bannerImage || '',
                     gallery: a.gallery || [],
                     sports: a.sports || [],
+                    numberOfCourts: a.numberOfCourts || 2,
                     street: a.location?.street || '',
                     state: a.location?.state || '',
                     zipcode: a.location?.zipcode || ''
@@ -167,6 +171,7 @@ export default function AcademySettingsPage({ params }) {
             const payload = {
                 ...formData,
                 name: formData.name.trim(),
+                numberOfCourts: Math.max(1, Math.min(50, Math.floor(Number(formData.numberOfCourts) || 2))),
                 location: {
                     city: formData.city,
                     street: formData.street,
@@ -237,6 +242,42 @@ export default function AcademySettingsPage({ params }) {
                                 placeholder="Write a short bio about your academy, coaching philosophy, courts, and facilities..."
                                 className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
                             ></textarea>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">
+                                Number of Playing Courts
+                            </label>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <input
+                                    type="number"
+                                    name="numberOfCourts"
+                                    min={1}
+                                    max={50}
+                                    value={formData.numberOfCourts}
+                                    onChange={handleChange}
+                                    className="w-28 bg-background border border-white/10 rounded-lg px-4 py-2 text-white font-semibold focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                />
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {[2, 3, 4, 6, 8].map((count) => (
+                                        <button
+                                            key={count}
+                                            type="button"
+                                            onClick={() => setFormData((prev) => ({ ...prev, numberOfCourts: count }))}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                                Number(formData.numberOfCourts) === count
+                                                    ? 'bg-primary text-[#171717] border-primary'
+                                                    : 'bg-background text-text-muted border-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            {count} Courts
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <p className="text-xs text-text-muted mt-1.5">
+                                Tournament matches are automatically allocated across Court 1 to Court {Math.max(1, Number(formData.numberOfCourts) || 1)} and shown on Live TV.
+                            </p>
                         </div>
                     </div>
 
@@ -352,6 +393,34 @@ export default function AcademySettingsPage({ params }) {
                                     placeholder="Zip Code"
                                     className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
                                 />
+                            </div>
+                            <div className="md:col-span-2">
+                                <div className="flex items-center justify-between mb-1">
+                                    <label className="block text-sm font-medium text-text-muted">
+                                        Google Maps / Location Link
+                                    </label>
+                                    {formData.mapLink && /^https?:\/\/.+/i.test(formData.mapLink.trim()) && (
+                                        <a
+                                            href={formData.mapLink.trim()}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-xs font-semibold text-primary hover:underline"
+                                        >
+                                            Preview Map Link ↗
+                                        </a>
+                                    )}
+                                </div>
+                                <input
+                                    type="url"
+                                    name="mapLink"
+                                    value={formData.mapLink}
+                                    onChange={handleChange}
+                                    placeholder="https://maps.app.goo.gl/... or https://maps.google.com/..."
+                                    className="w-full bg-background border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                />
+                                <p className="text-xs text-text-muted mt-1">
+                                    Paste your Google Maps share link so players can easily get directions to your academy.
+                                </p>
                             </div>
                         </div>
                     </div>

@@ -246,6 +246,17 @@ export default function PublicTournamentPage() {
                                         {academyCity}
                                     </span>
                                 )}
+                                {tournament.academy?.mapLink && (
+                                    <a
+                                        href={tournament.academy.mapLink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary/15 border border-primary/35 text-primary font-semibold hover:bg-primary/25 transition-colors"
+                                    >
+                                        <MapPin className="w-3.5 h-3.5" />
+                                        Get Directions ↗
+                                    </a>
+                                )}
                                 {tournament.startDate && (
                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/5 border border-white/10">
                                         <Calendar className="w-3.5 h-3.5 text-primary" />
@@ -599,10 +610,17 @@ function MatchCard({ match, simple, getTeamMembers }) {
             }`}
         >
             <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between text-[11px] text-text-muted border-b border-white/5 pb-2">
-                    <span className="font-semibold text-primary uppercase tracking-wider">
-                        Match #{match.matchNumber} • {match.group || `Round ${match.round || 1}`}
-                    </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted border-b border-white/5 pb-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-primary uppercase tracking-wider">
+                            Match #{match.matchNumber} • {match.group || `Round ${match.round || 1}`}
+                        </span>
+                        {match.courtNumber && (
+                            <span className="px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/35 font-bold text-[10px] uppercase tracking-wider">
+                                Court {match.courtNumber}
+                            </span>
+                        )}
+                    </div>
                     <div className="flex items-center gap-2">
                         <MatchTimer match={match} compact />
                         <span>Target: {match.targetScore || 21} pts</span>

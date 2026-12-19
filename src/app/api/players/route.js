@@ -143,7 +143,8 @@ function computeStatsForPlayer(player, registrations, matches) {
 // GET /api/players - Unified all-academy players directory (strictly excludes training students)
 export async function GET(req) {
     try {
-        await protect(req);
+        const requester = await protect(req);
+        const isSuperAdmin = requester?.role === 'owner';
         await connectDB();
 
         await syncPlayersCollection();
@@ -186,7 +187,7 @@ export async function GET(req) {
         let enriched = players.map((p) => {
             const stats = computeStatsForPlayer(p, registrations, matches);
             const ranking = globalRankings.statsByProfileId.get(String(p._id));
-            return {
+            const base = {
                 ...p,
                 ...stats,
                 rank: ranking?.rank || null,
@@ -195,11 +196,16 @@ export async function GET(req) {
                 runnerUps: ranking?.runnerUps || 0,
                 semifinals: ranking?.semifinals || 0
             };
+            if (!isSuperAdmin) {
+                delete base.email;
+            }
+            return base;
         });
 
         if (search) {
             enriched = enriched.filter((p) =>
                 p.name?.toLowerCase().includes(search) ||
+                (isSuperAdmin && p.email?.toLowerCase().includes(search)) ||
                 p.city?.toLowerCase().includes(search) ||
                 p.academy?.name?.toLowerCase().includes(search) ||
                 p.academyName?.toLowerCase().includes(search) ||

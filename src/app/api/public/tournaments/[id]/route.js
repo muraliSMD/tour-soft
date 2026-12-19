@@ -13,7 +13,7 @@ export async function GET(req, { params }) {
 
         const tournament = await findTournamentByIdOrSlug(Tournament, id, {
             select: 'title slug game format event ageCategory ageCutoffDate eligibilityCategory registrationScope allowedCity status startDate endDate maxParticipants entryFee currency academy tenantId',
-            populate: { path: 'academy', select: 'name slug tenantId location logo' }
+            populate: { path: 'academy', select: 'name slug tenantId location logo mapLink' }
         });
 
         if (!tournament) {

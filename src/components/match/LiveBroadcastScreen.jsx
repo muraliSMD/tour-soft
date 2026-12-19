@@ -569,7 +569,7 @@ export default function LiveBroadcastScreen({
                                                             : 'bg-white/5 text-text-muted border-white/10 hover:text-white'
                                                     }`}
                                                 >
-                                                    Match #{m.matchNumber}: {m.team1?.score ?? 0}–{m.team2?.score ?? 0}
+                                                    {m.courtNumber ? `Court ${m.courtNumber} • ` : ''}Match #{m.matchNumber}: {m.team1?.score ?? 0}–{m.team2?.score ?? 0}
                                                 </button>
                                             );
                                         })}
@@ -685,6 +685,11 @@ function BroadcastMatchCard({ match, nowMs, density = 'single', mode = 'academy'
                             <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                             LIVE • #{match.matchNumber}
                         </span>
+                        {match.courtNumber && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary text-[#171717] text-[10px] sm:text-xs font-black uppercase tracking-wider shadow-sm">
+                                COURT {match.courtNumber}
+                            </span>
+                        )}
                         <span className="text-[11px] sm:text-xs font-bold text-primary uppercase tracking-wide">
                             {match.group || `Round ${match.round || 1}`}
                         </span>

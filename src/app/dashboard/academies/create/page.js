@@ -23,8 +23,10 @@ export default function CreateAcademyPage() {
         contactEmail: '',
         contactPhone: '',
         website: '',
+        mapLink: '',
         city: '',
-        sports: ['Badminton']
+        sports: ['Badminton'],
+        numberOfCourts: 2
     });
 
     const handleChange = (e) => {
@@ -73,6 +75,9 @@ export default function CreateAcademyPage() {
         if (formData.website.trim() && !/^https?:\/\/.+/i.test(formData.website.trim())) {
             errs.website = 'Website must start with http:// or https://';
         }
+        if (formData.mapLink.trim() && !/^https?:\/\/.+/i.test(formData.mapLink.trim())) {
+            errs.mapLink = 'Map location link must start with http:// or https://';
+        }
         setFieldErrors(errs);
         if (Object.keys(errs).length > 0) return;
 
@@ -84,6 +89,7 @@ export default function CreateAcademyPage() {
                 ...formData,
                 name: formData.name.trim(),
                 slug: formData.slug.trim(),
+                numberOfCourts: Math.max(1, Math.min(50, Math.floor(Number(formData.numberOfCourts) || 2))),
                 location: {
                     city: formData.city
                 }
@@ -197,6 +203,42 @@ export default function CreateAcademyPage() {
                                 placeholder="Tell us about your academy..."
                             ></textarea>
                         </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">
+                                Number of Playing Courts
+                            </label>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <input
+                                    type="number"
+                                    name="numberOfCourts"
+                                    min={1}
+                                    max={50}
+                                    value={formData.numberOfCourts}
+                                    onChange={handleChange}
+                                    className="w-28 bg-background border border-white/10 rounded-lg px-4 py-2 text-white font-semibold focus:outline-none focus:ring-2 focus:ring-primary/50"
+                                />
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {[2, 3, 4, 6, 8].map((count) => (
+                                        <button
+                                            key={count}
+                                            type="button"
+                                            onClick={() => setFormData((prev) => ({ ...prev, numberOfCourts: count }))}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                                Number(formData.numberOfCourts) === count
+                                                    ? 'bg-primary text-[#171717] border-primary'
+                                                    : 'bg-background text-text-muted border-white/10 hover:text-white'
+                                            }`}
+                                        >
+                                            {count} Courts
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <p className="text-xs text-text-muted mt-1.5">
+                                Tournament matches will be allocated across Court 1 to Court {Math.max(1, Number(formData.numberOfCourts) || 1)}.
+                            </p>
+                        </div>
                     </div>
 
                     <div className="space-y-4">
@@ -262,6 +304,30 @@ export default function CreateAcademyPage() {
                                     <p className="mt-1 text-xs text-red-400">{fieldErrors.website}</p>
                                 )}
                             </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-text-muted mb-1">
+                                Google Maps / Location Link <span className="text-xs opacity-70">(Optional)</span>
+                            </label>
+                            <input
+                                type="url"
+                                name="mapLink"
+                                value={formData.mapLink}
+                                onChange={handleChange}
+                                className={`w-full bg-background border rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 ${
+                                    fieldErrors.mapLink
+                                        ? 'border-red-500 focus:ring-red-500/40'
+                                        : 'border-white/10 focus:ring-primary/50'
+                                }`}
+                                placeholder="https://maps.app.goo.gl/... or https://maps.google.com/..."
+                            />
+                            {fieldErrors.mapLink && (
+                                <p className="mt-1 text-xs text-red-400">{fieldErrors.mapLink}</p>
+                            )}
+                            <p className="text-xs text-text-muted mt-1">
+                                Paste your Google Maps share link so players can easily navigate to your academy.
+                            </p>
                         </div>
                     </div>
 

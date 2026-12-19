@@ -58,7 +58,7 @@ export async function POST(req) {
 
             if (creator.role === 'owner') {
                 assignedTenantId = bodyTenantId || null;
-            } else if (creator.role === 'admin' && ['referee', 'player'].includes(requestedRole)) {
+            } else if (creator.role === 'admin' && requestedRole === 'referee') {
                 const tenantCtx = await resolveTenantContext(req, creator, { required: true });
                 assignedTenantId = tenantCtx.tenantId;
             } else {

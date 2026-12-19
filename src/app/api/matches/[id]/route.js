@@ -62,7 +62,22 @@ export async function PUT(req, { params }) {
         }
 
         const body = await req.json();
-        const { status, winner, targetScore } = body;
+        const { status, winner, targetScore, courtNumber } = body;
+
+        if (courtNumber !== undefined) {
+            if (courtNumber === null || courtNumber === '') {
+                match.courtNumber = null;
+            } else {
+                const parsedCourt = Math.floor(Number(courtNumber));
+                if (!Number.isFinite(parsedCourt) || parsedCourt < 1 || parsedCourt > 50) {
+                    return NextResponse.json(
+                        { message: 'Court number must be between 1 and 50' },
+                        { status: 400 }
+                    );
+                }
+                match.courtNumber = parsedCourt;
+            }
+        }
 
         if (targetScore !== undefined) {
             const parsedTarget = Number(targetScore);

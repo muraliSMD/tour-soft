@@ -36,7 +36,7 @@ export async function GET(req) {
 
         const inProgressMatches = await Match.find(matchFilter)
             .select(
-                'tenantId tournament referee matchNumber team1 team2 targetScore status winner round group type scoreHistory startedAt endedAt elapsedSeconds timerRunning timerStartedAt autoPaused autoPausedAt updatedAt'
+                'tenantId tournament referee matchNumber courtNumber team1 team2 targetScore status winner round group type scoreHistory startedAt endedAt elapsedSeconds timerRunning timerStartedAt autoPaused autoPausedAt updatedAt'
             )
             .populate({
                 path: 'tournament',
@@ -95,6 +95,7 @@ export async function GET(req) {
                 return {
                     _id: m._id,
                     matchNumber: m.matchNumber,
+                    courtNumber: m.courtNumber || null,
                     round: m.round,
                     group: m.group,
                     type: m.type,

@@ -6,6 +6,7 @@ import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
+import { getAcademyCourtCount, allocateCourtNumber } from '@/lib/courts';
 
 function getKnockoutRoundLabel(teamCount, roundNumber) {
     if (teamCount === 2) return 'Final';
@@ -46,6 +47,7 @@ export async function POST(req, { params }) {
             return NextResponse.json({ message: 'Final match already generated.' }, { status: 400 });
         }
 
+        const numberOfCourts = await getAcademyCourtCount(tournament);
         const maxMatchNumber = allMatches.reduce((max, m) => Math.max(max, m.matchNumber || 0), 0);
         let nextMatchNum = maxMatchNumber + 1;
 
@@ -80,6 +82,7 @@ export async function POST(req, { params }) {
             const nextRound = latestRound + 1;
             const roundLabel = getKnockoutRoundLabel(winners.length, nextRound);
             const nextMatches = [];
+            let courtSeq = 0;
 
             for (let i = 0; i < winners.length; i += 2) {
                 if (i + 1 < winners.length) {
@@ -87,6 +90,7 @@ export async function POST(req, { params }) {
                         tenantId: tournament.tenantId,
                         tournament: id,
                         matchNumber: nextMatchNum++,
+                        courtNumber: allocateCourtNumber(courtSeq++, numberOfCourts),
                         team1: { name: winners[i], score: 0 },
                         team2: { name: winners[i + 1], score: 0 },
                         targetScore: 21,
@@ -136,6 +140,7 @@ export async function POST(req, { params }) {
                 tenantId: tournament.tenantId,
                 tournament: id,
                 matchNumber: nextMatchNum,
+                courtNumber: 1,
                 team1: { name: completedSemis[0].winner === 'team1' ? completedSemis[0].team1.name : completedSemis[0].team2.name, score: 0 },
                 team2: { name: completedSemis[1].winner === 'team1' ? completedSemis[1].team1.name : completedSemis[1].team2.name, score: 0 },
                 targetScore: 21,
@@ -213,6 +218,7 @@ export async function POST(req, { params }) {
                 tenantId: tournament.tenantId,
                 tournament: id,
                 matchNumber: nextMatchNum,
+                courtNumber: 1,
                 team1: { name: qualifiers[0].name, score: 0 },
                 team2: { name: qualifiers[1].name, score: 0 },
                 targetScore: 21,
@@ -232,6 +238,7 @@ export async function POST(req, { params }) {
                 tenantId: tournament.tenantId,
                 tournament: id,
                 matchNumber: nextMatchNum++,
+                courtNumber: allocateCourtNumber(0, numberOfCourts),
                 team1: { name: top4[0].name, score: 0 },
                 team2: { name: top4[2].name, score: 0 },
                 targetScore: 21,
@@ -244,6 +251,7 @@ export async function POST(req, { params }) {
                 tenantId: tournament.tenantId,
                 tournament: id,
                 matchNumber: nextMatchNum++,
+                courtNumber: allocateCourtNumber(1, numberOfCourts),
                 team1: { name: top4[1].name, score: 0 },
                 team2: { name: top4[3].name, score: 0 },
                 targetScore: 21,

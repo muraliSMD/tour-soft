@@ -83,7 +83,14 @@ export default function MatchScoringPage() {
     return (
         <div className="max-w-4xl mx-auto space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <h2 className="text-xl sm:text-2xl font-bold text-white">Match #{activeMatch.matchNumber} - Live Scoring</h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-xl sm:text-2xl font-bold text-white">Match #{activeMatch.matchNumber} - Live Scoring</h2>
+                    {activeMatch.courtNumber && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-primary text-[#171717] text-xs font-black uppercase tracking-wider">
+                            Court {activeMatch.courtNumber}
+                        </span>
+                    )}
+                </div>
                 <div className="flex flex-wrap items-center gap-3">
                     <MatchTimer
                         match={activeMatch}

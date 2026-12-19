@@ -9,6 +9,7 @@ import Academy from '@/models/Academy';
 import { buildAcademyLookup } from '@/lib/slugs';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 import { autoPauseStaleMatches } from '@/lib/autoPauseMatches';
+import { getAcademyCourtCount, allocateCourtNumber } from '@/lib/courts';
 
 // Ensure models are registered
 import '@/models/Tournament';
@@ -90,7 +91,7 @@ export async function POST(req) {
         const tenantCtx = await resolveTenantContext(req, user, { required: user.role !== 'owner' });
 
         const body = await req.json();
-        const { tournament, matchNumber, team1, team2, targetScore, group } = body;
+        const { tournament, matchNumber, team1, team2, targetScore, group, courtNumber } = body;
 
         const cleanTeam1 = typeof team1 === 'string' ? team1.trim() : '';
         const cleanTeam2 = typeof team2 === 'string' ? team2.trim() : '';
@@ -117,10 +118,19 @@ export async function POST(req) {
             return NextResponse.json({ message: 'Cannot add matches to a completed tournament' }, { status: 400 });
         }
 
+        const numberOfCourts = await getAcademyCourtCount(tournamentDoc);
+        const parsedCourt = courtNumber !== undefined && courtNumber !== '' && courtNumber !== null
+            ? Math.floor(Number(courtNumber))
+            : allocateCourtNumber(parsedMatchNum - 1, numberOfCourts);
+        const finalCourtNumber = Number.isFinite(parsedCourt) && parsedCourt >= 1
+            ? Math.min(50, parsedCourt)
+            : 1;
+
         const match = await Match.create({
             tenantId: tournamentDoc.tenantId,
             tournament: tournamentDoc._id,
             matchNumber: parsedMatchNum,
+            courtNumber: finalCourtNumber,
             team1: { name: cleanTeam1, score: 0 },
             team2: { name: cleanTeam2, score: 0 },
             targetScore: parsedTargetScore,

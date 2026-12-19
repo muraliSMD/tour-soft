@@ -484,11 +484,10 @@ const UserModalInner = ({ onClose, onSave, user, currentUserRole, academies = []
                                 onChange={handleChange}
                                 className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2 text-white focus:outline-none focus:border-primary/50 transition-colors"
                             >
-                                {/* Admin sees Referee & Player (and preserves existing admin role if editing an admin). Owner sees all. */}
+                                {/* Admin can only assign Referee (and preserves existing admin role if editing an admin). Owner sees all. */}
                                 {currentUserRole === 'admin' ? (
                                     <>
                                         <option value="referee">Referee (Internal User)</option>
-                                        <option value="player">Player</option>
                                         {user?.role === 'admin' && <option value="admin">Admin</option>}
                                     </>
                                 ) : (

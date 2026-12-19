@@ -100,8 +100,21 @@ export default function AcademyProfileView({ academy }) {
                                 ) : 'N/A'}
                             </div>
                             <div className="flex items-center gap-3 text-text-muted">
-                                <MapPin className="w-5 h-5 text-primary" />
-                                <span>{academy.location?.city || 'N/A'}</span>
+                                <MapPin className="w-5 h-5 text-primary shrink-0" />
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span>{academy.location?.city || 'N/A'}</span>
+                                    {academy.mapLink && (
+                                        <a
+                                            href={academy.mapLink}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30 text-xs font-semibold hover:bg-primary/25 transition"
+                                        >
+                                            <ExternalLink className="w-3 h-3" />
+                                            Get Directions
+                                        </a>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>
