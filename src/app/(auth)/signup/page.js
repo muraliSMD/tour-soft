@@ -31,14 +31,12 @@ export default function SignupPage() {
       name: '',
       email: '',
       password: '',
-      confirmPassword: '',
-      academyChoice: '', // '', '<academyId>', or '__other__'
-      customAcademyName: ''
+      confirmPassword: ''
   });
 
-  const { name, email, password, confirmPassword, academyChoice, customAcademyName } = formData;
-  const [academies, setAcademies] = useState([]);
+  const { name, email, password, confirmPassword } = formData;
   const [fieldErrors, setFieldErrors] = useState({});
+  const [emailStatus, setEmailStatus] = useState(null); // { email, exists, pendingRegistrationsCount, pendingTournaments }
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -56,17 +54,53 @@ export default function SignupPage() {
       confirmPassword.length > 0 && password !== confirmPassword;
 
   useEffect(() => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      const prefillEmail = (params.get('email') || '').trim();
+      const prefillName = (params.get('name') || '').trim();
+      if (!prefillEmail && !prefillName) return;
+
       let active = true;
-      fetch('/api/academies?public=true')
-          .then((res) => (res.ok ? res.json() : null))
-          .then((json) => {
-              if (active && json?.data && Array.isArray(json.data)) {
-                  setAcademies(json.data);
-              }
-          })
-          .catch(() => {});
+      Promise.resolve().then(() => {
+          if (!active) return;
+          setFormData((prev) => ({
+              ...prev,
+              email: prev.email || prefillEmail,
+              name: prev.name || prefillName
+          }));
+      });
       return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          return;
+      }
+
+      let active = true;
+      const timer = setTimeout(async () => {
+          try {
+              const res = await fetch('/api/auth/check-email', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ email: cleanEmail })
+              });
+              if (!res.ok) return;
+              const data = await res.json();
+              if (active) {
+                  setEmailStatus({ email: cleanEmail, ...data });
+              }
+          } catch {
+              // Non-blocking check
+          }
+      }, 450);
+
+      return () => {
+          active = false;
+          clearTimeout(timer);
+      };
+  }, [email]);
 
   const onChange = (e) => {
       const { name: fieldName, value } = e.target;
@@ -83,9 +117,7 @@ export default function SignupPage() {
       name: name.trim(),
       email: email.trim(),
       password,
-      redirectUrl: redirectUrl || '',
-      academyId: academyChoice && academyChoice !== '__other__' ? academyChoice : undefined,
-      academyName: academyChoice === '__other__' ? customAcademyName.trim() : undefined
+      redirectUrl: redirectUrl || ''
   });
 
   const validateForm = () => {
@@ -281,6 +313,41 @@ export default function SignupPage() {
           </div>
       )}
 
+      {emailStatus?.email === email.trim().toLowerCase() && emailStatus?.exists && (
+          <div className="mb-4 p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs sm:text-sm space-y-2">
+              <p>
+                  An account for <strong>{emailStatus.email}</strong> already exists.
+                  {emailStatus.pendingRegistrationsCount > 0 && (
+                      <> We also found <strong>{emailStatus.pendingRegistrationsCount}</strong> tournament team registration(s) linked to this email.</>
+                  )}
+              </p>
+              <Link
+                  href={`/login?email=${encodeURIComponent(emailStatus.email)}${redirectUrl ? `&redirect=${encodeURIComponent(redirectUrl)}` : ''}`}
+                  className="inline-flex items-center font-semibold text-primary hover:underline"
+              >
+                  Log in with this email instead →
+              </Link>
+          </div>
+      )}
+
+      {emailStatus?.email === email.trim().toLowerCase() && !emailStatus?.exists && emailStatus?.pendingRegistrationsCount > 0 && (
+          <div className="mb-4 p-3.5 rounded-lg bg-green-500/10 border border-green-500/30 text-green-200 text-xs sm:text-sm space-y-1">
+              <p className="font-semibold text-green-300">
+                  Tournament Registration Found!
+              </p>
+              <p>
+                  <strong>{emailStatus.email}</strong> is already registered for{' '}
+                  <strong>
+                      {emailStatus.pendingTournaments?.[0]?.tournamentTitle || 'an upcoming tournament'}
+                  </strong>
+                  {emailStatus.pendingTournaments?.[0]?.teamName
+                      ? ` (Team: ${emailStatus.pendingTournaments[0].teamName})`
+                      : ''}
+                  . Complete signup &amp; OTP verification with this email to automatically sync your matches and ranking points.
+              </p>
+          </div>
+      )}
+
       <form className="space-y-4" onSubmit={onSubmit} noValidate>
         <Input 
             label="Full Name" 
@@ -304,38 +371,6 @@ export default function SignupPage() {
             error={fieldErrors.email}
             success={/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && !fieldErrors.email}
         />
-
-        {/* Optional Academy / Club Selection */}
-        <div>
-            <label className="block text-sm font-medium text-text-muted mb-1.5">
-                Academy / Club <span className="text-xs opacity-70">(Optional)</span>
-            </label>
-            <select
-                name="academyChoice"
-                value={academyChoice}
-                onChange={onChange}
-                className="w-full bg-background/50 border border-white/10 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-primary/60 transition-colors"
-            >
-                <option value="">-- None / Independent Player --</option>
-                {academies.map((a) => (
-                    <option key={a._id} value={a._id}>
-                        {a.name}{a.location?.city ? ` (${a.location.city})` : ''}
-                    </option>
-                ))}
-                <option value="__other__">Other (Enter my academy name)</option>
-            </select>
-            {academyChoice === '__other__' && (
-                <div className="mt-2.5">
-                    <Input
-                        name="customAcademyName"
-                        value={customAcademyName}
-                        onChange={onChange}
-                        placeholder="Enter your academy or club name"
-                        className="bg-background/50"
-                    />
-                </div>
-            )}
-        </div>
         
         <div>
             <Input 

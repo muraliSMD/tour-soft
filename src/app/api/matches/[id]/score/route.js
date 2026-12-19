@@ -6,6 +6,7 @@ import { protect } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
 import { startOrResumeTimer, stopTimerOnComplete } from '@/lib/matchTimer';
+import { autoPauseStaleMatches } from '@/lib/autoPauseMatches';
 
 export async function PUT(req, { params }) {
     try {
@@ -45,8 +46,10 @@ export async function PUT(req, { params }) {
                 { status: 400 }
             );
         }
+        const now = new Date();
+        await autoPauseStaleMatches(match, now);
         if (!match.timerRunning) {
-            startOrResumeTimer(match, new Date());
+            startOrResumeTimer(match, now);
         }
 
         // Increment score

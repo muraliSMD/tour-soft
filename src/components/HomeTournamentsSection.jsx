@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -23,12 +23,23 @@ export default function HomeTournamentsSection() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
+    const abortRef = useRef(null);
+
     const loadAll = useCallback(async (isPoll = false) => {
+        if (isPoll && typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+        if (abortRef.current) {
+            abortRef.current.abort();
+        }
+        const controller = new AbortController();
+        abortRef.current = controller;
+
         if (!isPoll) setRefreshing(true);
         try {
+            const opts = { cache: 'no-store', signal: controller.signal };
             const [tourRes, liveRes] = await Promise.all([
-                fetch('/api/public/tournaments?limit=6', { cache: 'no-store' }),
-                fetch('/api/public/live', { cache: 'no-store' })
+                fetch('/api/public/tournaments?limit=6', opts),
+                fetch('/api/public/live', opts)
             ]);
             if (tourRes.ok) {
                 const data = await tourRes.json();
@@ -43,8 +54,14 @@ export default function HomeTournamentsSection() {
                 });
             }
         } catch (err) {
-            console.error('Failed to load public tournaments/live data:', err);
+            if (err?.name === 'AbortError' || controller.signal.aborted) return;
+            if (!isPoll) {
+                console.warn('Failed to load public tournaments/live data:', err?.message || err);
+            }
         } finally {
+            if (abortRef.current === controller) {
+                abortRef.current = null;
+            }
             setLoading(false);
             setRefreshing(false);
         }
@@ -77,8 +94,12 @@ export default function HomeTournamentsSection() {
         document.addEventListener('visibilitychange', handleVisibility);
 
         // Lightweight fallback poll (15s) for multi-instance deployments
-        const interval = setInterval(() => loadAll(true), 15000);
+        const interval = setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            loadAll(true);
+        }, 15000);
         return () => {
+            if (abortRef.current) abortRef.current.abort();
             if (eventSource) eventSource.close();
             document.removeEventListener('visibilitychange', handleVisibility);
             clearInterval(interval);

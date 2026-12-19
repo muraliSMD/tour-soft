@@ -2,10 +2,20 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Tournament from '@/models/Tournament';
 import Registration from '@/models/Registration';
+import { protect } from '@/lib/auth';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 
 export async function GET(req, { params }) {
     try {
+        try {
+            await protect(req);
+        } catch {
+            return NextResponse.json(
+                { success: false, message: 'Please sign in as a player to view tournament participants.' },
+                { status: 401 }
+            );
+        }
+
         await connectDB();
         
         const { id } = await params;

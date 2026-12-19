@@ -10,6 +10,7 @@ import { protect } from '@/lib/auth';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 import { isAgeRestrictedCategory, validatePlayerAgeForCategory } from '@/lib/tournamentAge';
 import { emitLiveUpdate } from '@/lib/liveEvents';
+import { sendPartnerRegistrationEmail } from '@/lib/mailer';
 
 export async function POST(req, { params }) {
     try {
@@ -138,6 +139,28 @@ export async function POST(req, { params }) {
             return NextResponse.json({ message: 'At least one player name is required' }, { status: 400 });
         }
 
+        const eventFormatLabel = `${tournament.event || ''} ${tournament.format || ''}`.toLowerCase();
+        const isPartnerEvent =
+            eventFormatLabel.includes('double') ||
+            eventFormatLabel.includes('mixed') ||
+            eventFormatLabel.includes('jumbled');
+
+        if (isPartnerEvent) {
+            const partner = normalizedMembers[1];
+            if (!partner || !partner.name) {
+                return NextResponse.json(
+                    { message: 'Partner name is required for Doubles / Mixed / Jumbled events.' },
+                    { status: 400 }
+                );
+            }
+            if (!partner.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(partner.email)) {
+                return NextResponse.json(
+                    { message: "Partner's valid email address is required so they can be notified and log in to view their matches." },
+                    { status: 400 }
+                );
+            }
+        }
+
         // Enforce Age Category eligibility (e.g. U-15, U-17, U-19, Veterans 35+)
         if (isAgeRestrictedCategory(tournament.ageCategory)) {
             const refDate = tournament.ageCutoffDate || tournament.startDate || new Date();
@@ -235,11 +258,14 @@ export async function POST(req, { params }) {
 
         // Pre-link / sync PlayerProfile for all team members (including 2nd player partner by email)
         // Does NOT create a User account so the partner can still sign up with this email later and auto-claim all matches & wins.
+        const tKey = tournament.slug || tournament._id;
+        let partnerIntimation = null;
         try {
-            for (const member of normalizedMembers) {
+            for (let idx = 0; idx < normalizedMembers.length; idx += 1) {
+                const member = normalizedMembers[idx];
                 if (!member.email) continue;
                 const emailRegex = new RegExp(`^${member.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-                const existingMemberUser = await User.findOne({ email: emailRegex }).select('_id');
+                const existingMemberUser = await User.findOne({ email: emailRegex }).select('_id name');
                 const existingProfile = await PlayerProfile.findOne({
                     $or: [
                         ...(existingMemberUser ? [{ user: existingMemberUser._id }] : []),
@@ -261,6 +287,59 @@ export async function POST(req, { params }) {
                     existingProfile.user = existingMemberUser._id;
                     await existingProfile.save();
                 }
+
+                // Intimate 2nd player (partner) via in-app notification + email
+                const isPartnerMember = idx > 0 && member.email !== leadEmail;
+                if (isPartnerMember) {
+                    let inAppNotified = false;
+                    let emailSent = false;
+                    let actionUrl = '';
+
+                    if (existingMemberUser) {
+                        try {
+                            await Notification.create({
+                                type: 'partner_registration',
+                                title: 'Added to Tournament Team',
+                                message: `${user.name || normalizedMembers[0]?.name || 'A teammate'} registered you in "${cleanTeamName}" for ${tournament.title}.`,
+                                href: `/dashboard/player/${tKey}`,
+                                targetUsers: [existingMemberUser._id],
+                                targetTenantId: null,
+                                tournamentId: tournament._id,
+                                dedupeKey: `partner-reg-${registration._id}-${existingMemberUser._id}`
+                            });
+                            inAppNotified = true;
+                        } catch (partnerNotifErr) {
+                            console.warn('Partner in-app notification skipped:', partnerNotifErr.message);
+                        }
+                    }
+
+                    try {
+                        const mailRes = await sendPartnerRegistrationEmail({
+                            to: member.email,
+                            partnerName: member.name,
+                            leadName: user.name || normalizedMembers[0]?.name || 'Your teammate',
+                            teamName: cleanTeamName,
+                            tournamentTitle: tournament.title,
+                            tournamentSlug: tKey,
+                            startDate: tournament.startDate,
+                            hasAccount: Boolean(existingMemberUser)
+                        });
+                        emailSent = Boolean(mailRes?.sent);
+                        actionUrl = mailRes?.actionUrl || '';
+                    } catch (mailErr) {
+                        console.warn('Partner intimation email skipped:', mailErr.message);
+                    }
+
+                    partnerIntimation = {
+                        name: member.name,
+                        email: member.email,
+                        phone: member.phone || '',
+                        hasAccount: Boolean(existingMemberUser),
+                        inAppNotified,
+                        emailSent,
+                        actionUrl
+                    };
+                }
             }
         } catch (syncErr) {
             console.warn('Partner PlayerProfile sync skipped:', syncErr.message);
@@ -268,7 +347,6 @@ export async function POST(req, { params }) {
 
         // Notify ONLY that particular tournament's admin dynamically
         try {
-            const tKey = tournament.slug || tournament._id;
             if (tournament.user) {
                 await Notification.create({
                     type: 'tournament_registration',
@@ -286,7 +364,10 @@ export async function POST(req, { params }) {
             console.warn('Registration notification skipped:', notifErr.message);
         }
 
-        return NextResponse.json(registration, { status: 201 });
+        return NextResponse.json({
+            ...registration.toObject(),
+            partnerIntimation
+        }, { status: 201 });
     } catch (error) {
         console.error('Error creating registration:', error);
         return NextResponse.json({ message: error.message || 'Server error' }, { status: 500 });

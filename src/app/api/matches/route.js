@@ -8,6 +8,7 @@ import { emitLiveUpdate } from '@/lib/liveEvents';
 import Academy from '@/models/Academy';
 import { buildAcademyLookup } from '@/lib/slugs';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
+import { autoPauseStaleMatches } from '@/lib/autoPauseMatches';
 
 // Ensure models are registered
 import '@/models/Tournament';
@@ -70,6 +71,7 @@ export async function GET(req) {
                 .populate('tournament referee', 'title name');
         }
         
+        await autoPauseStaleMatches(matches);
         return NextResponse.json(matches);
     } catch (error) {
         console.error('Error fetching matches:', error);

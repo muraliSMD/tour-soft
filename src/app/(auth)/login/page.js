@@ -39,8 +39,40 @@ export default function LoginPage() {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [pendingInfo, setPendingInfo] = useState(null);
 
   const { email, password } = formData;
+
+  useEffect(() => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      const prefillEmail = (params.get('email') || '').trim();
+      if (!prefillEmail) return;
+
+      let active = true;
+      Promise.resolve().then(() => {
+          if (!active) return;
+          setFormData((prev) => ({
+              ...prev,
+              email: prev.email || prefillEmail
+          }));
+      });
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(prefillEmail)) {
+          fetch('/api/auth/check-email', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: prefillEmail.toLowerCase() })
+          })
+              .then((res) => (res.ok ? res.json() : null))
+              .then((data) => {
+                  if (active && data?.pendingRegistrationsCount > 0) {
+                      setPendingInfo({ email: prefillEmail.toLowerCase(), ...data });
+                  }
+              })
+              .catch(() => {});
+      }
+      return () => { active = false; };
+  }, []);
 
   useEffect(() => {
       // If already logged in, redirect to branded slug dashboard URL
@@ -92,6 +124,32 @@ export default function LoginPage() {
       {deactivatedNotice && !isError && (
           <div className="mb-4 p-3 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm">
               Your academy tenant or account has been deactivated. Please renew your subscription or contact the super admin.
+          </div>
+      )}
+
+      {pendingInfo?.pendingRegistrationsCount > 0 && !isError && (
+          <div className="mb-4 p-3 rounded-lg bg-primary/10 border border-primary/30 text-xs sm:text-sm text-gray-200 space-y-1">
+              <p className="font-semibold text-primary">
+                  Tournament Team Linked to {pendingInfo.email}
+              </p>
+              <p className="text-text-muted">
+                  Sign in with this email to view{' '}
+                  <strong className="text-white">
+                      {pendingInfo.pendingTournaments?.[0]?.tournamentTitle || 'your tournament'}
+                  </strong>
+                  {pendingInfo.pendingTournaments?.[0]?.teamName
+                      ? ` (Team: ${pendingInfo.pendingTournaments[0].teamName})`
+                      : ''}
+                  .
+              </p>
+              {!pendingInfo.exists && (
+                  <Link
+                      href={`/signup?email=${encodeURIComponent(pendingInfo.email)}${redirectUrl ? `&redirect=${encodeURIComponent(redirectUrl)}` : ''}`}
+                      className="inline-block font-semibold text-primary hover:underline pt-0.5"
+                  >
+                      New to Play Nexa? Create account with this email →
+                  </Link>
+              )}
           </div>
       )}
 

@@ -4,6 +4,7 @@ import Tournament from '@/models/Tournament';
 import Match from '@/models/Match';
 import Registration from '@/models/Registration';
 import { ensureTournamentSlugs } from '@/lib/tournamentSlug';
+import { autoPauseStaleMatches } from '@/lib/autoPauseMatches';
 import '@/models/Academy';
 import '@/models/User';
 
@@ -28,12 +29,12 @@ export async function GET() {
         const [allLiveTournamentMatches, inProgressMatches] = await Promise.all([
             liveIds.length > 0
                 ? Match.find({ tournament: { $in: liveIds } })
-                    .select('tournament matchNumber team1 team2 targetScore status winner round group type startedAt endedAt elapsedSeconds timerRunning timerStartedAt updatedAt')
+                    .select('tournament matchNumber team1 team2 targetScore status winner round group type scoreHistory startedAt endedAt elapsedSeconds timerRunning timerStartedAt autoPaused autoPausedAt updatedAt')
                     .sort({ status: 1, round: -1, matchNumber: 1 })
                     .lean()
                 : Promise.resolve([]),
             Match.find({ status: 'in-progress', isBye: { $ne: true } })
-                .select('tournament referee matchNumber team1 team2 targetScore status winner round group type scoreHistory startedAt endedAt elapsedSeconds timerRunning timerStartedAt updatedAt')
+                .select('tournament referee matchNumber team1 team2 targetScore status winner round group type scoreHistory startedAt endedAt elapsedSeconds timerRunning timerStartedAt autoPaused autoPausedAt updatedAt')
                 .populate({
                     path: 'tournament',
                     select: 'title slug game format event ageCategory eligibilityCategory status academy',
@@ -43,6 +44,11 @@ export async function GET() {
                 .sort({ timerRunning: -1, updatedAt: -1 })
                 .limit(24)
                 .lean()
+        ]);
+
+        await Promise.all([
+            autoPauseStaleMatches(inProgressMatches),
+            autoPauseStaleMatches(allLiveTournamentMatches)
         ]);
 
         // Fetch registrations for in-progress match tournaments so TV cards can show player names (e.g. Doubles partners)
@@ -100,6 +106,8 @@ export async function GET() {
                     elapsedSeconds: m.elapsedSeconds || 0,
                     timerRunning: Boolean(m.timerRunning),
                     timerStartedAt: m.timerStartedAt || null,
+                    autoPaused: Boolean(m.autoPaused),
+                    autoPausedAt: m.autoPausedAt || null,
                     referee: m.referee || null,
                     tournament: m.tournament,
                     updatedAt: m.updatedAt

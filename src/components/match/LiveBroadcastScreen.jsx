@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/axios';
 import useAuthStore from '@/store/useAuthStore';
-import { getMatchElapsedSeconds, formatMatchDuration } from '@/lib/matchTimer';
+import { getMatchElapsedSeconds, formatMatchDuration, shouldAutoPauseMatchTimer } from '@/lib/matchTimer';
 
 function playPointChime() {
     try {
@@ -115,15 +115,25 @@ export default function LiveBroadcastScreen({
         }
     };
 
+    const broadcastAbortRef = useRef(null);
+
     const fetchLiveBroadcast = useCallback(async (isSilent = false) => {
+        if (isSilent && typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+        if (broadcastAbortRef.current) {
+            broadcastAbortRef.current.abort();
+        }
+        const controller = new AbortController();
+        broadcastAbortRef.current = controller;
+
         if (!isSilent) setRefreshing(true);
         try {
             let data;
             if (mode === 'academy') {
-                const res = await api.get('/matches/live');
+                const res = await api.get('/matches/live', { signal: controller.signal });
                 data = res.data;
             } else {
-                const res = await fetch('/api/public/live', { cache: 'no-store' });
+                const res = await fetch('/api/public/live', { cache: 'no-store', signal: controller.signal });
                 if (!res.ok) return;
                 data = await res.json();
             }
@@ -154,8 +164,14 @@ export default function LiveBroadcastScreen({
             setRecentResults(Array.isArray(data?.recentResults) ? data.recentResults : []);
             setUpdatedAt(data?.updatedAt || new Date().toISOString());
         } catch (err) {
-            console.error('Failed to fetch live broadcast feed:', err);
+            if (err?.name === 'AbortError' || err?.name === 'CanceledError' || controller.signal.aborted) return;
+            if (!isSilent) {
+                console.warn('Failed to fetch live broadcast feed:', err?.message || err);
+            }
         } finally {
+            if (broadcastAbortRef.current === controller) {
+                broadcastAbortRef.current = null;
+            }
             setLoading(false);
             setRefreshing(false);
         }
@@ -189,9 +205,13 @@ export default function LiveBroadcastScreen({
         };
         document.addEventListener('visibilitychange', handleVisibility);
 
-        const poll = setInterval(() => fetchLiveBroadcast(true), 15000);
+        const poll = setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            fetchLiveBroadcast(true);
+        }, 15000);
 
         return () => {
+            if (broadcastAbortRef.current) broadcastAbortRef.current.abort();
             if (eventSource) eventSource.close();
             document.removeEventListener('visibilitychange', handleVisibility);
             clearInterval(poll);
@@ -618,6 +638,9 @@ function BroadcastMatchCard({ match, nowMs, density = 'single', mode = 'academy'
     const isTeam1MatchPoint = s1 >= targetScore - 1 && s1 > s2;
     const isTeam2MatchPoint = s2 >= targetScore - 1 && s2 > s1;
 
+    const autoPausedByIdle = shouldAutoPauseMatchTimer(match, nowMs);
+    const isTimerRunning = Boolean(match.timerRunning && !autoPausedByIdle);
+    const isTimerAutoPaused = Boolean(!isTimerRunning && (match.autoPaused || autoPausedByIdle));
     const elapsedSeconds = getMatchElapsedSeconds(match, nowMs);
     const formattedDuration = formatMatchDuration(elapsedSeconds);
 
@@ -680,14 +703,18 @@ function BroadcastMatchCard({ match, nowMs, density = 'single', mode = 'academy'
                     <div className="flex items-center gap-2">
                         <span
                             className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-mono text-[11px] sm:text-xs font-bold tabular-nums border ${
-                                match.timerRunning
+                                isTimerRunning
                                     ? 'bg-green-500/15 text-green-400 border-green-500/35'
                                     : 'bg-yellow-500/15 text-yellow-400 border-yellow-500/35'
                             }`}
                         >
                             <Clock className="w-3 h-3" />
                             {formattedDuration}
-                            {!match.timerRunning && <span className="font-sans text-[9px] uppercase ml-0.5">Paused</span>}
+                            {!isTimerRunning && (
+                                <span className="font-sans text-[9px] uppercase ml-0.5">
+                                    {isTimerAutoPaused ? 'Auto-Paused' : 'Paused'}
+                                </span>
+                            )}
                         </span>
                     </div>
                 </div>

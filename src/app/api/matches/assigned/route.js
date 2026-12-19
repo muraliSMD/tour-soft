@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Match from '@/models/Match';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
+import { autoPauseStaleMatches } from '@/lib/autoPauseMatches';
 
 // Ensure models are registered
 import '@/models/Tournament';
@@ -19,6 +20,7 @@ export async function GET(req) {
             .populate('referee', 'name email')
             .sort({ createdAt: 1 });
         
+        await autoPauseStaleMatches(matches);
         return NextResponse.json(matches);
     } catch (error) {
         console.error('Error fetching assigned matches:', error);

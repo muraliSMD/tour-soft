@@ -3,7 +3,6 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
-import Academy from '@/models/Academy';
 import PlayerProfile from '@/models/PlayerProfile';
 import Registration from '@/models/Registration';
 import { generateToken } from '@/lib/auth';
@@ -65,24 +64,13 @@ export async function POST(req) {
             );
         }
 
-        // Resolve optional academy if selected during signup
-        let linkedAcademy = null;
-        if (decoded.academyId) {
-            linkedAcademy = await Academy.findById(decoded.academyId).select('_id name tenantId');
-        }
-        const finalAcademyName = linkedAcademy?.name || decoded.academyName || '';
-
-        // FIRST & ONLY DB WRITE: Create the verified Player account
+        // FIRST & ONLY DB WRITE: Create the verified Player account (players can optionally link an academy later in their profile)
         const user = await User.create({
             name: decoded.name,
             email: decoded.email,
             password: decoded.passwordHash,
             role: 'player',
             tenantId: null,
-            academyName: finalAcademyName,
-            associatedAcademies: linkedAcademy
-                ? [{ academy: linkedAcademy._id, role: 'player' }]
-                : [],
             sports: []
         });
 
@@ -95,20 +83,13 @@ export async function POST(req) {
                 existingProfile.user = user._id;
                 existingProfile.name = user.name;
                 existingProfile.email = user.email;
-                if (linkedAcademy) {
-                    existingProfile.academy = linkedAcademy._id;
-                    existingProfile.tenantId = linkedAcademy.tenantId || null;
-                }
-                if (finalAcademyName) {
-                    existingProfile.academyName = finalAcademyName;
-                }
                 await existingProfile.save();
             } else {
                 await PlayerProfile.create({
                     user: user._id,
-                    academy: linkedAcademy?._id || null,
-                    academyName: finalAcademyName,
-                    tenantId: linkedAcademy?.tenantId || null,
+                    academy: null,
+                    academyName: '',
+                    tenantId: null,
                     name: user.name,
                     email: user.email,
                     sports: ['Badminton']

@@ -5,6 +5,7 @@ import { protect, requireAdmin } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { emitLiveUpdate } from '@/lib/liveEvents';
 import { startOrResumeTimer, pauseTimer, stopTimerOnComplete } from '@/lib/matchTimer';
+import { autoPauseStaleMatches } from '@/lib/autoPauseMatches';
 
 // Ensure models are registered
 import '@/models/Tournament';
@@ -30,6 +31,7 @@ export async function GET(req, { params }) {
             assertTenantAccess(match, tenantCtx);
         }
 
+        await autoPauseStaleMatches(match);
         return NextResponse.json(match);
     } catch (error) {
         console.error('Error fetching match:', error);

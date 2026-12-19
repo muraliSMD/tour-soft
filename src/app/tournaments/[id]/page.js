@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
@@ -12,10 +12,13 @@ import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import BracketViewer from '@/components/tournament/BracketViewer';
 import MatchTimer from '@/components/match/MatchTimer';
 import ViewModeToggle from '@/components/ui/ViewModeToggle';
-import { Trophy, Award, RefreshCw, Users, GitBranch, Radio } from 'lucide-react';
+import { Trophy, Award, RefreshCw, Users, GitBranch, Radio, Lock, LogIn, UserPlus, Calendar, MapPin, Building2 } from 'lucide-react';
+import useAuthStore from '@/store/useAuthStore';
 
 export default function PublicTournamentPage() {
     const params = useParams();
+    const { user } = useAuthStore();
+    const [mounted, setMounted] = useState(false);
     const [tournament, setTournament] = useState(null);
     const [matches, setMatches] = useState([]);
     const [registrations, setRegistrations] = useState([]);
@@ -24,21 +27,39 @@ export default function PublicTournamentPage() {
     const [activeTab, setActiveTab] = useState('matches'); // 'matches' | 'bracket' | 'participants'
     const [participantsView, setParticipantsView] = useState('grid'); // 'grid' | 'list'
 
+    const abortRef = useRef(null);
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
+
+    const isAuthenticated = mounted && Boolean(user?.token);
+
     const fetchData = useCallback(async (isPolling = false) => {
-        if (!params.id) return;
+        if (!params.id || !mounted) return;
+        if (isPolling && typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+        if (abortRef.current) {
+            abortRef.current.abort();
+        }
+        const controller = new AbortController();
+        abortRef.current = controller;
+
         if (!isPolling) setRefreshing(true);
         try {
+            const headers = user?.token ? { Authorization: `Bearer ${user.token}` } : {};
+            const opts = { cache: 'no-store', signal: controller.signal, headers };
             const requests = [
-                fetch(`/api/public/tournaments/${params.id}`, { cache: 'no-store' }),
-                fetch(`/api/matches/tournament/${params.id}`, { cache: 'no-store' })
+                fetch(`/api/public/tournaments/${params.id}`, { cache: 'no-store', signal: controller.signal }),
+                fetch(`/api/matches/tournament/${params.id}`, opts)
             ];
-            if (!isPolling) {
-                requests.push(fetch(`/api/public/tournaments/${params.id}/teams`, { cache: 'no-store' }));
+            if (!isPolling && user?.token) {
+                requests.push(fetch(`/api/public/tournaments/${params.id}/teams`, opts));
             }
 
             const responses = await Promise.all(requests);
             const [tRes, mRes] = responses;
-            const regRes = !isPolling ? responses[2] : null;
+            const regRes = !isPolling && user?.token ? responses[2] : null;
 
             if (tRes.ok) {
                 const tJson = await tRes.json();
@@ -59,20 +80,37 @@ export default function PublicTournamentPage() {
             if (regRes && regRes.ok) {
                 const rJson = await regRes.json();
                 setRegistrations(Array.isArray(rJson.data) ? rJson.data : (Array.isArray(rJson) ? rJson : []));
+            } else if (!user?.token) {
+                setRegistrations([]);
             }
         } catch (error) {
-            console.error("Failed to fetch public tournament data", error);
+            if (error?.name === 'AbortError' || controller.signal.aborted) return;
+            if (!isPolling) {
+                console.warn("Failed to fetch public tournament data:", error?.message || error);
+            }
         } finally {
+            if (abortRef.current === controller) {
+                abortRef.current = null;
+            }
             setLoading(false);
             setRefreshing(false);
         }
-    }, [params.id]);
+    }, [params.id, mounted, user?.token]);
 
     const [isStreamConnected, setIsStreamConnected] = useState(false);
 
     useEffect(() => {
-        if (!params.id) return;
+        if (!params.id || !mounted) return;
         fetchData(false);
+        return () => {
+            if (abortRef.current) {
+                abortRef.current.abort();
+            }
+        };
+    }, [params.id, mounted, fetchData]);
+
+    useEffect(() => {
+        if (!params.id) return;
 
         // Real-time Server-Sent Events (SSE): re-renders immediately on every score/match/tournament change
         let eventSource = null;
@@ -103,8 +141,11 @@ export default function PublicTournamentPage() {
         };
         document.addEventListener('visibilitychange', handleVisibility);
 
-        // Lightweight fallback poll (15s) for multi-instance deployments
-        const intervalId = setInterval(() => fetchData(true), 15000);
+        // Lightweight fallback poll (15s) for multi-instance deployments (skip when tab hidden or offline)
+        const intervalId = setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            fetchData(true);
+        }, 15000);
 
         return () => {
             if (eventSource) eventSource.close();
@@ -121,10 +162,17 @@ export default function PublicTournamentPage() {
         tournament.maxParticipants > 0 &&
         (tournament.registeredCount || registrations.length) >= tournament.maxParticipants;
     const showMatches = tournament.status === 'Active' || tournament.status === 'Completed' || matches.length > 0;
+    const currentTournamentPath = `/tournaments/${tournament.slug || params.id}`;
+    const loginRedirectHref = `/login?redirect=${encodeURIComponent(currentTournamentPath)}`;
+    const signupRedirectHref = `/signup?redirect=${encodeURIComponent(currentTournamentPath)}`;
 
     const liveMatches = matches.filter(m => m.status === 'in-progress');
     const completedMatches = matches.filter(m => m.status === 'completed');
     const upcomingMatches = matches.filter(m => m.status === 'pending');
+
+    const academyCity = [tournament.academy?.location?.city, tournament.academy?.location?.state]
+        .filter(Boolean)
+        .join(', ');
 
     // Identify Tournament Champion if Final match is completed
     const finalMatch = matches.find(m => m.group === 'Final' && m.status === 'completed' && m.winner);
@@ -150,12 +198,13 @@ export default function PublicTournamentPage() {
                     <div className="bg-surface border border-white/10 rounded-2xl p-6 sm:p-8 text-center relative overflow-hidden">
                         <div className="relative z-10">
                             {tournament.academy?.name && (
-                                <div className="inline-flex items-center px-3 py-1 rounded-full bg-primary/15 border border-primary/35 text-primary text-xs font-semibold mb-3">
-                                    Hosted by {tournament.academy.name}
+                                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/15 border border-primary/35 text-primary text-xs font-semibold mb-3">
+                                    <Building2 className="w-3.5 h-3.5" />
+                                    <span>Hosted by {tournament.academy.name}</span>
                                 </div>
                             )}
                             <h1 className="text-2xl sm:text-4xl font-bold text-white mb-3">{tournament.title}</h1>
-                            <div className="flex flex-wrap justify-center items-center gap-2.5 text-sm text-text-muted mb-6">
+                            <div className="flex flex-wrap justify-center items-center gap-2.5 text-sm text-text-muted mb-4">
                                 <span>{tournament.game}{tournament.event ? ` • ${tournament.event}` : ''}</span>
                                 <span>•</span>
                                 <span>{tournament.format}</span>
@@ -185,6 +234,33 @@ export default function PublicTournamentPage() {
                                 {tournament.registrationScope === 'internal' && (
                                     <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
                                         Internal • Members Only
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* Academy & Tournament Key Details */}
+                            <div className="flex flex-wrap justify-center items-center gap-3 text-xs sm:text-sm text-text-muted mb-6">
+                                {academyCity && (
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/5 border border-white/10">
+                                        <MapPin className="w-3.5 h-3.5 text-primary" />
+                                        {academyCity}
+                                    </span>
+                                )}
+                                {tournament.startDate && (
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/5 border border-white/10">
+                                        <Calendar className="w-3.5 h-3.5 text-primary" />
+                                        {new Date(tournament.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                        {tournament.endDate ? ` – ${new Date(tournament.endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
+                                    </span>
+                                )}
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/5 border border-white/10">
+                                    <Users className="w-3.5 h-3.5 text-primary" />
+                                    {tournament.registeredCount ?? registrations.length}
+                                    {tournament.maxParticipants > 0 ? ` / ${tournament.maxParticipants} Teams` : ' Teams'}
+                                </span>
+                                {typeof tournament.entryFee === 'number' && (
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/5 border border-white/10">
+                                        Entry Fee: <strong className="text-white">{tournament.entryFee > 0 ? `₹${tournament.entryFee}` : 'Free'}</strong>
                                     </span>
                                 )}
                             </div>
@@ -223,7 +299,9 @@ export default function PublicTournamentPage() {
                                             <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
                                         )}
                                         <span>
-                                            {liveMatches.length} Live • {completedMatches.length} Completed • {upcomingMatches.length} Upcoming
+                                            {isAuthenticated
+                                                ? `${liveMatches.length} Live • ${completedMatches.length} Completed • ${upcomingMatches.length} Upcoming`
+                                                : `${liveMatches.length} Live Match${liveMatches.length === 1 ? '' : 'es'} Now`}
                                         </span>
                                     </div>
                                     <Button
@@ -252,9 +330,11 @@ export default function PublicTournamentPage() {
                             }`}
                         >
                             <Radio className="w-4 h-4" />
-                            Live Scores &amp; Matches ({matches.length})
+                            {isAuthenticated
+                                ? `Live Scores & Matches (${matches.length})`
+                                : `Live Scores (${liveMatches.length})`}
                         </button>
-                        {showMatches && (
+                        {(showMatches || !isAuthenticated) && (
                             <button
                                 type="button"
                                 onClick={() => setActiveTab('bracket')}
@@ -266,6 +346,7 @@ export default function PublicTournamentPage() {
                             >
                                 <GitBranch className="w-4 h-4" />
                                 Bracket View
+                                {!isAuthenticated && <Lock className="w-3.5 h-3.5 opacity-75" />}
                             </button>
                         )}
                         <button
@@ -278,14 +359,17 @@ export default function PublicTournamentPage() {
                             }`}
                         >
                             <Users className="w-4 h-4" />
-                            Participants ({registrations.length})
+                            {isAuthenticated
+                                ? `Participants (${registrations.length})`
+                                : 'Participants'}
+                            {!isAuthenticated && <Lock className="w-3.5 h-3.5 opacity-75" />}
                         </button>
                     </div>
 
-                    {/* TAB 1: MATCHES & LIVE SCORES */}
+                    {/* TAB 1: LIVE SCORES (Guests) OR FULL MATCHES & LIVE SCORES (Signed-in Users) */}
                     {activeTab === 'matches' && (
                         <div className="space-y-8">
-                            {/* Live Matches */}
+                            {/* Live Matches - Always visible publicly */}
                             {liveMatches.length > 0 && (
                                 <section>
                                     <div className="flex items-center justify-between mb-4">
@@ -305,71 +389,107 @@ export default function PublicTournamentPage() {
                                 </section>
                             )}
 
-                            {/* Upcoming Matches */}
-                            {upcomingMatches.length > 0 && (
-                                <section>
-                                    <h2 className="text-xl font-bold text-white mb-4">Upcoming Matches ({upcomingMatches.length})</h2>
-                                    <div className="grid gap-4 md:grid-cols-2">
-                                        {upcomingMatches.map(match => (
-                                            <MatchCard key={match._id} match={match} simple getTeamMembers={getTeamMembers} />
-                                        ))}
-                                    </div>
-                                </section>
-                            )}
-
-                            {/* Completed Results */}
-                            {completedMatches.length > 0 && (
-                                <section>
-                                    <h2 className="text-xl font-bold text-white mb-6 border-b border-white/10 pb-2">
-                                        Completed Matches &amp; Winners ({completedMatches.length})
-                                    </h2>
-                                    {(() => {
-                                        const groupedResults = completedMatches.reduce((acc, match) => {
-                                            const roundName = match.group || (match.round ? `Round ${match.round}` : 'Matches');
-                                            if (!acc[roundName]) acc[roundName] = [];
-                                            acc[roundName].push(match);
-                                            return acc;
-                                        }, {});
-
-                                        return (
-                                            <div className="space-y-8">
-                                                {Object.keys(groupedResults).map(groupName => (
-                                                    <div key={groupName}>
-                                                        <h3 className="text-lg font-semibold text-primary mb-3 px-1">{groupName}</h3>
-                                                        <div className="grid gap-4 md:grid-cols-2">
-                                                            {groupedResults[groupName].map(match => (
-                                                                <MatchCard key={match._id} match={match} getTeamMembers={getTeamMembers} />
-                                                            ))}
-                                                        </div>
-                                                    </div>
+                            {/* Guest Notice: Only Live Scores are public; Sign in as Player for full Matches, Brackets & Participants */}
+                            {!isAuthenticated ? (
+                                <>
+                                    {liveMatches.length === 0 && (
+                                        <Card className="p-8 text-center text-text-muted">
+                                            No live matches are currently in progress. Live scores will appear here automatically once a match starts.
+                                        </Card>
+                                    )}
+                                    <PlayerSignInGateCard
+                                        title="Sign in as a Player to View More"
+                                        description="Public view shows academy tournament details and live scores only. Sign in or create a free player account to view full match schedules, completed results, tournament brackets, and participants."
+                                        loginHref={loginRedirectHref}
+                                        signupHref={signupRedirectHref}
+                                    />
+                                </>
+                            ) : (
+                                <>
+                                    {/* Upcoming Matches */}
+                                    {upcomingMatches.length > 0 && (
+                                        <section>
+                                            <h2 className="text-xl font-bold text-white mb-4">Upcoming Matches ({upcomingMatches.length})</h2>
+                                            <div className="grid gap-4 md:grid-cols-2">
+                                                {upcomingMatches.map(match => (
+                                                    <MatchCard key={match._id} match={match} simple getTeamMembers={getTeamMembers} />
                                                 ))}
                                             </div>
-                                        );
-                                    })()}
-                                </section>
-                            )}
+                                        </section>
+                                    )}
 
-                            {matches.length === 0 && (
-                                <Card className="p-10 text-center text-text-muted">
-                                    Matches have not been generated yet. Check back once the tournament starts!
-                                </Card>
+                                    {/* Completed Results */}
+                                    {completedMatches.length > 0 && (
+                                        <section>
+                                            <h2 className="text-xl font-bold text-white mb-6 border-b border-white/10 pb-2">
+                                                Completed Matches &amp; Winners ({completedMatches.length})
+                                            </h2>
+                                            {(() => {
+                                                const groupedResults = completedMatches.reduce((acc, match) => {
+                                                    const roundName = match.group || (match.round ? `Round ${match.round}` : 'Matches');
+                                                    if (!acc[roundName]) acc[roundName] = [];
+                                                    acc[roundName].push(match);
+                                                    return acc;
+                                                }, {});
+
+                                                return (
+                                                    <div className="space-y-8">
+                                                        {Object.keys(groupedResults).map(groupName => (
+                                                            <div key={groupName}>
+                                                                <h3 className="text-lg font-semibold text-primary mb-3 px-1">{groupName}</h3>
+                                                                <div className="grid gap-4 md:grid-cols-2">
+                                                                    {groupedResults[groupName].map(match => (
+                                                                        <MatchCard key={match._id} match={match} getTeamMembers={getTeamMembers} />
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                );
+                                            })()}
+                                        </section>
+                                    )}
+
+                                    {matches.length === 0 && (
+                                        <Card className="p-10 text-center text-text-muted">
+                                            Matches have not been generated yet. Check back once the tournament starts!
+                                        </Card>
+                                    )}
+                                </>
                             )}
                         </div>
                     )}
 
                     {/* TAB 2: BRACKET VIEW */}
                     {activeTab === 'bracket' && (
-                        <Card className="p-4 sm:p-6 bg-surface-highlight/20 overflow-hidden min-h-[380px]">
-                            <BracketViewer
-                                matches={matches}
-                                format={tournament.format}
-                                interactive={false}
+                        !isAuthenticated ? (
+                            <PlayerSignInGateCard
+                                title="Sign in as a Player to View Brackets"
+                                description="Tournament brackets, match progressions, and fixtures are available exclusively to signed-in players."
+                                loginHref={loginRedirectHref}
+                                signupHref={signupRedirectHref}
                             />
-                        </Card>
+                        ) : (
+                            <Card className="p-4 sm:p-6 bg-surface-highlight/20 overflow-hidden min-h-[380px]">
+                                <BracketViewer
+                                    matches={matches}
+                                    format={tournament.format}
+                                    interactive={false}
+                                />
+                            </Card>
+                        )
                     )}
 
                     {/* TAB 3: PARTICIPANTS */}
                     {activeTab === 'participants' && (
+                        !isAuthenticated ? (
+                            <PlayerSignInGateCard
+                                title="Sign in as a Player to View Participants"
+                                description="Registered teams and player rosters are visible once you sign in with a player account."
+                                loginHref={loginRedirectHref}
+                                signupHref={signupRedirectHref}
+                            />
+                        ) : (
                         <section className="space-y-4">
                             {registrations.length === 0 ? (
                                 <Card className="p-10 text-center text-text-muted">
@@ -420,11 +540,40 @@ export default function PublicTournamentPage() {
                                 </>
                             )}
                         </section>
+                        )
                     )}
                 </div>
             </div>
             <Footer />
         </div>
+    );
+}
+
+function PlayerSignInGateCard({ title, description, loginHref, signupHref }) {
+    return (
+        <Card className="p-8 sm:p-10 text-center bg-surface/80 border-primary/25 space-y-5">
+            <div className="w-12 h-12 rounded-2xl bg-primary/15 border border-primary/35 text-primary flex items-center justify-center mx-auto">
+                <Lock className="w-6 h-6" />
+            </div>
+            <div className="max-w-lg mx-auto space-y-2">
+                <h3 className="text-lg sm:text-xl font-bold text-white">{title}</h3>
+                <p className="text-sm text-text-muted leading-relaxed">{description}</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <Link href={loginHref}>
+                    <Button size="md">
+                        <LogIn className="w-4 h-4 mr-2" />
+                        Sign in as Player
+                    </Button>
+                </Link>
+                <Link href={signupHref}>
+                    <Button variant="secondary" size="md">
+                        <UserPlus className="w-4 h-4 mr-2" />
+                        Create Player Account
+                    </Button>
+                </Link>
+            </div>
+        </Card>
     );
 }
 

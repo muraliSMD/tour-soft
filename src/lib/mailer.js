@@ -165,3 +165,89 @@ export async function sendPasswordResetEmail({ to, name, resetToken }) {
     }
     return result;
 }
+
+export async function sendPartnerRegistrationEmail({
+    to,
+    partnerName,
+    leadName,
+    teamName,
+    tournamentTitle,
+    tournamentSlug,
+    startDate,
+    hasAccount = false
+}) {
+    const appUrl = cleanEnv(process.env.NEXT_PUBLIC_APP_URL) || 'http://localhost:3000';
+    const base = appUrl.replace(/\/+$/, '');
+    const targetPath = `/dashboard/player/${tournamentSlug}`;
+    const actionUrl = hasAccount
+        ? `${base}/login?email=${encodeURIComponent(to)}&redirect=${encodeURIComponent(targetPath)}`
+        : `${base}/signup?email=${encodeURIComponent(to)}&name=${encodeURIComponent(partnerName || '')}&redirect=${encodeURIComponent(targetPath)}`;
+
+    const safePartner = String(partnerName || 'Player').replace(/[<>]/g, '');
+    const safeLead = String(leadName || 'Your teammate').replace(/[<>]/g, '');
+    const safeTeam = String(teamName || 'Your Team').replace(/[<>]/g, '');
+    const safeTourney = String(tournamentTitle || 'Tournament').replace(/[<>]/g, '');
+    const formattedDate = startDate ? new Date(startDate).toLocaleDateString() : 'Upcoming';
+
+    const subject = hasAccount
+        ? `You were registered for ${tournamentTitle} (${teamName}) on Play Nexa`
+        : `${leadName || 'A teammate'} registered you for ${tournamentTitle} — Activate your Play Nexa account`;
+
+    const headline = hasAccount
+        ? 'You Were Added to a Tournament Team'
+        : 'Create Your Account to Claim Your Tournament Team';
+
+    const ctaLabel = hasAccount
+        ? 'Log In & View Tournament'
+        : 'Sign Up With This Email';
+
+    const instructions = hasAccount
+        ? `<strong>${safeLead}</strong> registered you as a partner in team <strong>${safeTeam}</strong> for <strong>${safeTourney}</strong> (${formattedDate}). Log in using this email address (<strong>${to}</strong>) to track your fixtures, live scores, and ranking points.`
+        : `<strong>${safeLead}</strong> registered you as a partner in team <strong>${safeTeam}</strong> for <strong>${safeTourney}</strong> (${formattedDate}). Because only your partner signed in during registration, create your Play Nexa player account using this exact email address (<strong>${to}</strong>) so all your matches, wins, and tournament history automatically sync to your profile.`;
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${safeTourney} Team Registration</title>
+</head>
+<body style="margin:0; padding:24px 16px; background-color:#f4f5f7; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1f2937;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px; margin:0 auto; background-color:#ffffff; border:1px solid #e5e7eb; border-radius:12px;">
+    <tr>
+      <td style="padding:32px;">
+        <p style="margin:0 0 12px; font-size:18px; font-weight:700; color:#111827;">Play Nexa</p>
+        <h1 style="margin:0 0 16px; font-size:20px; font-weight:700; color:#111827;">${headline}</h1>
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#374151;">
+          Hi ${safePartner},
+        </p>
+        <p style="margin:0 0 20px; font-size:14px; line-height:1.6; color:#374151;">
+          ${instructions}
+        </p>
+        <div style="margin:0 0 24px; padding:14px 16px; background-color:#f9fafb; border:1px solid #e5e7eb; border-radius:8px; font-size:13px; color:#374151;">
+          <div><strong>Tournament:</strong> ${safeTourney}</div>
+          <div style="margin-top:4px;"><strong>Team Name:</strong> ${safeTeam}</div>
+          <div style="margin-top:4px;"><strong>Registered Email:</strong> ${to}</div>
+        </div>
+        <div style="margin:0 0 20px;">
+          <a href="${actionUrl}" style="display:inline-block; padding:12px 22px; background-color:#111827; color:#ffffff; text-decoration:none; font-size:14px; font-weight:700; border-radius:8px;">
+            ${ctaLabel}
+          </a>
+        </div>
+        <p style="margin:0; font-size:12px; line-height:1.5; color:#6b7280; word-break:break-all;">
+          Or open this link directly: <a href="${actionUrl}" style="color:#2563eb;">${actionUrl}</a>
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const text = `Hi ${partnerName || 'Player'},\n\n${leadName || 'Your teammate'} registered you as a partner in team "${teamName}" for ${tournamentTitle} (${formattedDate}) on Play Nexa.\n\nPlease ${hasAccount ? 'log in' : 'sign up'} using this email address (${to}) to view your tournament matches, live scores, and ranking points:\n${actionUrl}`;
+
+    const result = await sendEmail({ to, subject, html, text });
+    if (!result.sent) {
+        console.log(`\n[Play Nexa Partner Invite] To: ${to} | HasAccount: ${hasAccount} | Link: ${actionUrl}\n`);
+    }
+    return { ...result, actionUrl };
+}

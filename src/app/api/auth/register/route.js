@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server';
-import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import connectDB from '@/lib/db';
 import User from '@/models/User';
-import Academy from '@/models/Academy';
 import { generateToken, protect } from '@/lib/auth';
 import { resolveTenantContext } from '@/lib/tenant';
 import { checkRateLimit } from '@/lib/rateLimit';
@@ -20,7 +18,7 @@ export async function POST(req) {
         await connectDB();
 
         const body = await req.json();
-        const { name, email, password, role, sports, tenantId: bodyTenantId, redirectUrl, academyId, academyName } = body || {};
+        const { name, email, password, role, sports, tenantId: bodyTenantId, redirectUrl } = body || {};
 
         const cleanName = typeof name === 'string' ? name.trim() : '';
         const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -109,17 +107,6 @@ export async function POST(req) {
                 ? redirectUrl
                 : '';
 
-        // Optional academy association (read-only lookup)
-        let resolvedAcademyId = null;
-        let resolvedAcademyName = typeof academyName === 'string' ? academyName.trim() : '';
-        if (academyId && mongoose.Types.ObjectId.isValid(academyId)) {
-            const foundAcademy = await Academy.findById(academyId).select('_id name');
-            if (foundAcademy) {
-                resolvedAcademyId = String(foundAcademy._id);
-                resolvedAcademyName = foundAcademy.name;
-            }
-        }
-
         const otpToken = jwt.sign(
             {
                 purpose: 'player-signup',
@@ -127,9 +114,7 @@ export async function POST(req) {
                 email: normalizedEmail,
                 passwordHash,
                 otpHash,
-                redirectUrl: safeRedirect,
-                academyId: resolvedAcademyId,
-                academyName: resolvedAcademyName
+                redirectUrl: safeRedirect
             },
             process.env.JWT_SECRET,
             { expiresIn: '10m' }
