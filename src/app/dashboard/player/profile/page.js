@@ -216,7 +216,9 @@ export default function MyPlayerProfilePage() {
                             )}
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-text-muted mb-1">Home Academy</label>
+                            <label className="block text-sm font-medium text-text-muted mb-1">
+                                Home Academy <span className="text-xs opacity-70">(Optional)</span>
+                            </label>
                             <select
                                 value={form.academyId}
                                 onChange={(e) => {

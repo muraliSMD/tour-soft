@@ -16,7 +16,7 @@ PlayNexa is a **multi-tenant SaaS platform** with **4 Role-Based Access Control 
 | **Academy Admin (`admin`)** | Single Locked Tenant (`tenantId`) | Full control of their academy: profile & settings, Tournaments, Knockout Draws & Brackets, Registrations, Teams, Indoor Players & Batches, Monthly Fees & WhatsApp Reminders, Attendance & Reports, Referees/Users, Partner/Community Tournaments, Live TV, and Support Tickets. |
 | **Referee (`referee`)** | Single Locked Tenant (`tenantId`) | Views assigned tournaments & matches, runs Live Match Scoring (points, undo, target score confirmation, match timer with start/pause/auto-pause), opens Live TV, and submits Support Tickets. |
 | **Player (`player`)** | Global (Not locked to one tenant) | Explores & registers for open/city tournaments, tracks own registrations & match history, manages Player Profile & Rankings, browses the Players Directory, and submits Support Tickets. |
-| **Public / Guest (Unauthenticated)** | Public Pages & APIs | Views Landing, Features, Pricing, About, Contact, News, Badminton overview, Public Academies list/profiles, Public Tournaments & Brackets, Public Registration pages, Live Scores page (real-time SSE), and submits Demo Requests. |
+| **Public / Guest (Unauthenticated)** | Public Pages & APIs | Views Landing, Features, Pricing, About, Contact, News, Badminton overview, Public Academies list/profiles, Public Tournament Details & Live Scores only (must sign in as Player to view Brackets, Matches & Participants), Public Registration pages, Live Scores page (real-time SSE), and submits Demo Requests. |
 
 ---
 
@@ -27,7 +27,7 @@ PlayNexa is a **multi-tenant SaaS platform** with **4 Role-Based Access Control 
   * `/` — Landing page (Hero Slider, Featured Tournaments, FAQs)
   * `/features`, `/pricing`, `/about`, `/contact`, `/badminton`, `/news`
   * `/academies`, `/academies/[id]` — Public academy directory & academy profile
-  * `/tournaments/[id]`, `/tournamentdetails` — Public tournament details, participants, brackets
+  * `/tournaments/[id]`, `/tournamentdetails` — Public tournament listing & detail view (guests see Academy/Tournament Details + Live Scores only; Brackets, Full Matches, and Participants require Player sign-in)
   * `/tournaments/[id]/register`, `/register/[id]` — Public tournament registration forms
   * `/live` — Public real-time live scores viewer
 * **APIs:**
@@ -43,7 +43,7 @@ PlayNexa is a **multi-tenant SaaS platform** with **4 Role-Based Access Control 
 * **Pages:** `/login`, `/signup`, `/verify-email`, `/forgot-password`, `/dashboard/settings`
 * **APIs:**
   * `/api/auth/register` — Rate-limited signup. Players receive a stateless signed `otpToken` + 6-digit email OTP (DB write happens only after OTP verification). Elevated roles (`admin`, `referee`) require an authenticated `owner`/`admin` JWT.
-  * `/api/auth/verify-email` — Verifies 6-digit OTP, creates `User` + `PlayerProfile`, links optional academy, and issues 30-day JWT.
+  * `/api/auth/verify-email` — Verifies 6-digit OTP, creates `User` + independent `PlayerProfile` (players can optionally update their Academy later in their Profile), and issues 30-day JWT.
   * `/api/auth/login` — Authenticates credentials, checks `user.isActive` and academy `isActive` status, returns JWT + tenant slug.
   * `/api/auth/check-email` — Email availability check.
   * `/api/auth/forgot-password` — Password reset flow.
@@ -293,9 +293,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    P1[Signup + 6-Digit Email OTP Verification] --> P2[Auto-Create PlayerProfile]
-    P2 --> P3[Complete Profile: Skill Level, Hand, Preferred Category, City]
-    P3 --> P4[Explore Open / City Tournaments]
+    P1[Signup without Academy + 6-Digit Email OTP Verification] --> P2[Auto-Create Independent PlayerProfile]
+    P2 --> P3[Complete Profile: Optional Home Academy, Skill Level, Hand, Category, City]
+    P3 --> P4[Explore Open / City Tournaments & View Brackets / Matches / Participants]
     P4 --> P5[Register Singles or Doubles with Partner Check]
     P5 --> P6[Track Approval & Payment Status]
     P6 --> P7[Play Matches & Follow Live Scores / Brackets]
