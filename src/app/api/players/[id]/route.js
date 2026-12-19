@@ -12,7 +12,8 @@ const PLAYER_RESERVED_SLUGS = new Set(['profile', 'directory', 'tournaments', 'n
 // GET /api/players/[id] - View any player's public profile & match stats (supports slug or ObjectId)
 export async function GET(req, { params }) {
     try {
-        await protect(req);
+        const requester = await protect(req);
+        const isSuperAdmin = requester?.role === 'owner';
         await connectDB();
 
         const { id } = await params;
@@ -35,16 +36,21 @@ export async function GET(req, { params }) {
         ]);
         const ranking = globalRankings.statsByProfileId.get(String(profile._id));
 
+        const safeProfile = {
+            ...profile,
+            ...stats,
+            rank: ranking?.rank || null,
+            rankingPoints: ranking?.rankingPoints || 0,
+            championships: ranking?.championships || 0,
+            runnerUps: ranking?.runnerUps || 0,
+            semifinals: ranking?.semifinals || 0
+        };
+        if (!isSuperAdmin) {
+            delete safeProfile.email;
+        }
+
         return NextResponse.json({
-            profile: {
-                ...profile,
-                ...stats,
-                rank: ranking?.rank || null,
-                rankingPoints: ranking?.rankingPoints || 0,
-                championships: ranking?.championships || 0,
-                runnerUps: ranking?.runnerUps || 0,
-                semifinals: ranking?.semifinals || 0
-            },
+            profile: safeProfile,
             pointsHistory: ranking?.pointsHistory || [],
             tournaments: registrations,
             recentMatches

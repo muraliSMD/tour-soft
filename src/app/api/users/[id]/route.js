@@ -69,8 +69,8 @@ export async function PUT(req, { params }) {
         if (body.role) {
             if (user.role === 'owner') {
                 foundUser.role = body.role;
-            } else if (body.role !== 'owner' && body.role !== 'admin') {
-                foundUser.role = body.role;
+            } else if (body.role === 'referee') {
+                foundUser.role = 'referee';
             }
         }
         if (body.sports !== undefined) foundUser.sports = body.sports;

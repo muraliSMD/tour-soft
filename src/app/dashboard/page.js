@@ -6,6 +6,7 @@ import { Plus, Calendar, Trophy, UserCog, Building2, Users, ShieldCheck, ShieldO
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import AcademyTenantStatusModal from '@/components/academy/AcademyTenantStatusModal';
+import OwnerLivePresenceCards from '@/components/dashboard/OwnerLivePresenceCards';
 import useTournamentStore from '@/store/useTournamentStore';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
@@ -155,6 +156,9 @@ export default function DashboardPage() {
                         </Link>
                     </div>
                 </div>
+
+                {/* Live Active Website Visitors & Logged-In Users Cards */}
+                <OwnerLivePresenceCards />
 
                 {/* Academies Section */}
                 <section className="space-y-4">
