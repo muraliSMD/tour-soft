@@ -1,15 +1,18 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Clock, Pause, Play } from 'lucide-react';
-import { getMatchElapsedSeconds, formatMatchDuration } from '@/lib/matchTimer';
+import { getMatchElapsedSeconds, formatMatchDuration, shouldAutoPauseMatchTimer } from '@/lib/matchTimer';
 
 export default function MatchTimer({ match, canControl = false, onControl, compact = false, disabledStart = false, disabledStartTitle = 'Select winning points (21 or 30) first' }) {
     const [nowMs, setNowMs] = useState(() => Date.now());
     const [busy, setBusy] = useState(false);
+    const autoPauseSentForRef = useRef(null);
 
-    const isRunning = Boolean(match?.timerRunning && match?.status !== 'completed');
-    const isPaused = Boolean(!match?.timerRunning && match?.status === 'in-progress');
+    const autoPausedByInactivity = shouldAutoPauseMatchTimer(match, nowMs);
+    const isRunning = Boolean(match?.timerRunning && match?.status !== 'completed' && !autoPausedByInactivity);
+    const isPaused = Boolean((!match?.timerRunning || autoPausedByInactivity) && match?.status === 'in-progress');
+    const isAutoPaused = Boolean(isPaused && (match?.autoPaused || autoPausedByInactivity));
     const isCompleted = match?.status === 'completed';
 
     useEffect(() => {
@@ -19,6 +22,20 @@ export default function MatchTimer({ match, canControl = false, onControl, compa
         }, 1000);
         return () => clearInterval(interval);
     }, [isRunning]);
+
+    useEffect(() => {
+        if (!match?.timerRunning) {
+            autoPauseSentForRef.current = null;
+            return;
+        }
+        if (!canControl || !onControl || !autoPausedByInactivity || busy) return;
+        const sessionKey = `${match?._id || ''}:${match?.timerStartedAt || ''}`;
+        if (autoPauseSentForRef.current === sessionKey) return;
+        autoPauseSentForRef.current = sessionKey;
+        Promise.resolve(onControl('pause')).catch(() => {
+            autoPauseSentForRef.current = null;
+        });
+    }, [canControl, onControl, autoPausedByInactivity, busy, match?._id, match?.timerRunning, match?.timerStartedAt]);
 
     const elapsedSeconds = getMatchElapsedSeconds(match, nowMs);
     const formatted = formatMatchDuration(elapsedSeconds);
@@ -50,7 +67,11 @@ export default function MatchTimer({ match, canControl = false, onControl, compa
             >
                 <Clock className="w-3 h-3 shrink-0" />
                 <span>{formatted}</span>
-                {isPaused && <span className="font-sans text-[9px] uppercase font-bold">Paused</span>}
+                {isPaused && (
+                    <span className="font-sans text-[9px] uppercase font-bold">
+                        {isAutoPaused ? 'Auto-Paused' : 'Paused'}
+                    </span>
+                )}
             </span>
         );
     }
@@ -64,8 +85,11 @@ export default function MatchTimer({ match, canControl = false, onControl, compa
                     {formatted}
                 </span>
                 {isPaused && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-yellow-500/15 text-yellow-400 border border-yellow-500/30">
-                        Paused
+                    <span
+                        title={isAutoPaused ? 'Timer paused automatically after 1 hour with no match updates' : 'Timer paused'}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-yellow-500/15 text-yellow-400 border border-yellow-500/30"
+                    >
+                        {isAutoPaused ? 'Auto-Paused (1h idle)' : 'Paused'}
                     </span>
                 )}
                 {isCompleted && (

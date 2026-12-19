@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -31,14 +31,24 @@ export default function PlayerTournamentDetailsPage() {
     const [refreshing, setRefreshing] = useState(false);
     const [activeTab, setActiveTab] = useState('my-matches'); // 'my-matches' | 'all-matches' | 'pools' | 'brackets'
 
+    const abortRef = useRef(null);
+
     const fetchData = useCallback(async (isPoll = false) => {
         if (!params.id) return;
+        if (isPoll && typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+        if (abortRef.current) {
+            abortRef.current.abort();
+        }
+        const controller = new AbortController();
+        abortRef.current = controller;
+
         if (!isPoll) setRefreshing(true);
         try {
             const [tourRes, regRes, matchRes] = await Promise.all([
-                api.get(`/public/tournaments/${params.id}`),
-                api.get('/player/registrations').catch(() => ({ data: [] })),
-                api.get(`/matches/tournament/${params.id}`)
+                api.get(`/public/tournaments/${params.id}`, { signal: controller.signal }),
+                api.get('/player/registrations', { signal: controller.signal }).catch(() => ({ data: [] })),
+                api.get(`/matches/tournament/${params.id}`, { signal: controller.signal })
             ]);
 
             setTournament(tourRes.data);
@@ -62,8 +72,14 @@ export default function PlayerTournamentDetailsPage() {
                 setActiveTab('all-matches');
             }
         } catch (error) {
-            console.error("Failed to load tournament details", error);
+            if (error?.name === 'AbortError' || error?.name === 'CanceledError' || controller.signal.aborted) return;
+            if (!isPoll) {
+                console.warn("Failed to load tournament details:", error?.message || error);
+            }
         } finally {
+            if (abortRef.current === controller) {
+                abortRef.current = null;
+            }
             setLoading(false);
             setRefreshing(false);
         }
@@ -72,6 +88,15 @@ export default function PlayerTournamentDetailsPage() {
     useEffect(() => {
         if (!params.id || !user) return;
         fetchData(false);
+        return () => {
+            if (abortRef.current) {
+                abortRef.current.abort();
+            }
+        };
+    }, [params.id, user, fetchData]);
+
+    useEffect(() => {
+        if (!params.id || !user) return;
 
         let eventSource = null;
         const sseTourId = tournament?._id || params.id;
@@ -93,7 +118,10 @@ export default function PlayerTournamentDetailsPage() {
             if (document.visibilityState === 'visible') fetchData(true);
         };
         document.addEventListener('visibilitychange', handleVisibility);
-        const interval = setInterval(() => fetchData(true), 15000);
+        const interval = setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            fetchData(true);
+        }, 15000);
 
         return () => {
             if (eventSource) eventSource.close();

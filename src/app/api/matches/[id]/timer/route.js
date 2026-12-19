@@ -4,6 +4,7 @@ import Match from '@/models/Match';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext, assertTenantAccess, TenantError } from '@/lib/tenant';
 import { startOrResumeTimer, pauseTimer } from '@/lib/matchTimer';
+import { autoPauseStaleMatches } from '@/lib/autoPauseMatches';
 import { emitLiveUpdate } from '@/lib/liveEvents';
 
 // Ensure models are registered
@@ -42,6 +43,7 @@ export async function PUT(req, { params }) {
         }
 
         const now = new Date();
+        await autoPauseStaleMatches(match, now);
         if (action === 'start' || action === 'resume') {
             if (match.status === 'pending') {
                 if (requestedTarget !== null) {

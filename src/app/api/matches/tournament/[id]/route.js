@@ -3,6 +3,7 @@ import connectDB from '@/lib/db';
 import Match from '@/models/Match';
 import Tournament from '@/models/Tournament';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
+import { autoPauseStaleMatches } from '@/lib/autoPauseMatches';
 
 // Ensure models are registered
 import '@/models/User';
@@ -23,6 +24,7 @@ export async function GET(req, { params }) {
             .populate('referee', 'name')
             .populate('tournament', 'title slug');
 
+        await autoPauseStaleMatches(matches);
         return NextResponse.json(matches);
     } catch (error) {
         console.error('Error fetching tournament matches:', error);

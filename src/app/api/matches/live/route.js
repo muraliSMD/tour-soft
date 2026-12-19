@@ -7,6 +7,7 @@ import Academy from '@/models/Academy';
 import { protect } from '@/lib/auth';
 import { resolveTenantContext, withTenantFilter, TenantError } from '@/lib/tenant';
 import { ensureTournamentSlugs } from '@/lib/tournamentSlug';
+import { autoPauseStaleMatches } from '@/lib/autoPauseMatches';
 import '@/models/User';
 
 // GET /api/matches/live
@@ -35,7 +36,7 @@ export async function GET(req) {
 
         const inProgressMatches = await Match.find(matchFilter)
             .select(
-                'tenantId tournament referee matchNumber team1 team2 targetScore status winner round group type scoreHistory startedAt endedAt elapsedSeconds timerRunning timerStartedAt updatedAt'
+                'tenantId tournament referee matchNumber team1 team2 targetScore status winner round group type scoreHistory startedAt endedAt elapsedSeconds timerRunning timerStartedAt autoPaused autoPausedAt updatedAt'
             )
             .populate({
                 path: 'tournament',
@@ -46,6 +47,8 @@ export async function GET(req) {
             .sort({ timerRunning: -1, updatedAt: -1 })
             .limit(24)
             .lean();
+
+        await autoPauseStaleMatches(inProgressMatches);
 
         const tournamentsToEnsure = inProgressMatches
             .map((m) => m.tournament)
@@ -107,6 +110,8 @@ export async function GET(req) {
                     elapsedSeconds: m.elapsedSeconds || 0,
                     timerRunning: Boolean(m.timerRunning),
                     timerStartedAt: m.timerStartedAt || null,
+                    autoPaused: Boolean(m.autoPaused),
+                    autoPausedAt: m.autoPausedAt || null,
                     referee: m.referee || null,
                     tournament: m.tournament,
                     updatedAt: m.updatedAt

@@ -97,6 +97,14 @@ const matchSchema = mongoose.Schema({
     timerStartedAt: {
         type: Date,
         default: null
+    },
+    autoPaused: {
+        type: Boolean,
+        default: false
+    },
+    autoPausedAt: {
+        type: Date,
+        default: null
     }
 }, {
     timestamps: true

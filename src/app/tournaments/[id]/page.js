@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
@@ -24,16 +24,27 @@ export default function PublicTournamentPage() {
     const [activeTab, setActiveTab] = useState('matches'); // 'matches' | 'bracket' | 'participants'
     const [participantsView, setParticipantsView] = useState('grid'); // 'grid' | 'list'
 
+    const abortRef = useRef(null);
+
     const fetchData = useCallback(async (isPolling = false) => {
         if (!params.id) return;
+        if (isPolling && typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+        if (abortRef.current) {
+            abortRef.current.abort();
+        }
+        const controller = new AbortController();
+        abortRef.current = controller;
+
         if (!isPolling) setRefreshing(true);
         try {
+            const opts = { cache: 'no-store', signal: controller.signal };
             const requests = [
-                fetch(`/api/public/tournaments/${params.id}`, { cache: 'no-store' }),
-                fetch(`/api/matches/tournament/${params.id}`, { cache: 'no-store' })
+                fetch(`/api/public/tournaments/${params.id}`, opts),
+                fetch(`/api/matches/tournament/${params.id}`, opts)
             ];
             if (!isPolling) {
-                requests.push(fetch(`/api/public/tournaments/${params.id}/teams`, { cache: 'no-store' }));
+                requests.push(fetch(`/api/public/tournaments/${params.id}/teams`, opts));
             }
 
             const responses = await Promise.all(requests);
@@ -61,8 +72,14 @@ export default function PublicTournamentPage() {
                 setRegistrations(Array.isArray(rJson.data) ? rJson.data : (Array.isArray(rJson) ? rJson : []));
             }
         } catch (error) {
-            console.error("Failed to fetch public tournament data", error);
+            if (error?.name === 'AbortError' || controller.signal.aborted) return;
+            if (!isPolling) {
+                console.warn("Failed to fetch public tournament data:", error?.message || error);
+            }
         } finally {
+            if (abortRef.current === controller) {
+                abortRef.current = null;
+            }
             setLoading(false);
             setRefreshing(false);
         }
@@ -73,6 +90,15 @@ export default function PublicTournamentPage() {
     useEffect(() => {
         if (!params.id) return;
         fetchData(false);
+        return () => {
+            if (abortRef.current) {
+                abortRef.current.abort();
+            }
+        };
+    }, [params.id, fetchData]);
+
+    useEffect(() => {
+        if (!params.id) return;
 
         // Real-time Server-Sent Events (SSE): re-renders immediately on every score/match/tournament change
         let eventSource = null;
@@ -103,8 +129,11 @@ export default function PublicTournamentPage() {
         };
         document.addEventListener('visibilitychange', handleVisibility);
 
-        // Lightweight fallback poll (15s) for multi-instance deployments
-        const intervalId = setInterval(() => fetchData(true), 15000);
+        // Lightweight fallback poll (15s) for multi-instance deployments (skip when tab hidden or offline)
+        const intervalId = setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            fetchData(true);
+        }, 15000);
 
         return () => {
             if (eventSource) eventSource.close();

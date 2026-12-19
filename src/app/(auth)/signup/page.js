@@ -39,6 +39,7 @@ export default function SignupPage() {
   const { name, email, password, confirmPassword, academyChoice, customAcademyName } = formData;
   const [academies, setAcademies] = useState([]);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [emailStatus, setEmailStatus] = useState(null); // { email, exists, pendingRegistrationsCount, pendingTournaments }
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -54,6 +55,55 @@ export default function SignupPage() {
       password === confirmPassword;
   const passwordsMismatch =
       confirmPassword.length > 0 && password !== confirmPassword;
+
+  useEffect(() => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      const prefillEmail = (params.get('email') || '').trim();
+      const prefillName = (params.get('name') || '').trim();
+      if (!prefillEmail && !prefillName) return;
+
+      let active = true;
+      Promise.resolve().then(() => {
+          if (!active) return;
+          setFormData((prev) => ({
+              ...prev,
+              email: prev.email || prefillEmail,
+              name: prev.name || prefillName
+          }));
+      });
+      return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+          return;
+      }
+
+      let active = true;
+      const timer = setTimeout(async () => {
+          try {
+              const res = await fetch('/api/auth/check-email', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ email: cleanEmail })
+              });
+              if (!res.ok) return;
+              const data = await res.json();
+              if (active) {
+                  setEmailStatus({ email: cleanEmail, ...data });
+              }
+          } catch {
+              // Non-blocking check
+          }
+      }, 450);
+
+      return () => {
+          active = false;
+          clearTimeout(timer);
+      };
+  }, [email]);
 
   useEffect(() => {
       let active = true;
@@ -278,6 +328,41 @@ export default function SignupPage() {
       {isError && (
           <div className="mb-4 p-3 rounded bg-red-500/10 border border-red-500/20 text-red-500 text-sm">
               {message}
+          </div>
+      )}
+
+      {emailStatus?.email === email.trim().toLowerCase() && emailStatus?.exists && (
+          <div className="mb-4 p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs sm:text-sm space-y-2">
+              <p>
+                  An account for <strong>{emailStatus.email}</strong> already exists.
+                  {emailStatus.pendingRegistrationsCount > 0 && (
+                      <> We also found <strong>{emailStatus.pendingRegistrationsCount}</strong> tournament team registration(s) linked to this email.</>
+                  )}
+              </p>
+              <Link
+                  href={`/login?email=${encodeURIComponent(emailStatus.email)}${redirectUrl ? `&redirect=${encodeURIComponent(redirectUrl)}` : ''}`}
+                  className="inline-flex items-center font-semibold text-primary hover:underline"
+              >
+                  Log in with this email instead →
+              </Link>
+          </div>
+      )}
+
+      {emailStatus?.email === email.trim().toLowerCase() && !emailStatus?.exists && emailStatus?.pendingRegistrationsCount > 0 && (
+          <div className="mb-4 p-3.5 rounded-lg bg-green-500/10 border border-green-500/30 text-green-200 text-xs sm:text-sm space-y-1">
+              <p className="font-semibold text-green-300">
+                  Tournament Registration Found!
+              </p>
+              <p>
+                  <strong>{emailStatus.email}</strong> is already registered for{' '}
+                  <strong>
+                      {emailStatus.pendingTournaments?.[0]?.tournamentTitle || 'an upcoming tournament'}
+                  </strong>
+                  {emailStatus.pendingTournaments?.[0]?.teamName
+                      ? ` (Team: ${emailStatus.pendingTournaments[0].teamName})`
+                      : ''}
+                  . Complete signup &amp; OTP verification with this email to automatically sync your matches and ranking points.
+              </p>
           </div>
       )}
 
