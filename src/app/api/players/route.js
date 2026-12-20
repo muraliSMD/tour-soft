@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import PlayerProfile from '@/models/PlayerProfile';
 import User from '@/models/User';
-import Member from '@/models/Member';
 import Academy from '@/models/Academy';
 import Registration from '@/models/Registration';
 import Match from '@/models/Match';
@@ -11,14 +10,13 @@ import { computeGlobalPlayerRankings } from '@/lib/playerRanking';
 import { ensureModelSlugs, buildAcademyLookup } from '@/lib/slugs';
 
 /**
- * Sync non-training players from Users (role: 'player') and Members (type: 'player')
- * into the dedicated `players` collection so every academy player is represented
- * while strictly excluding `type: 'training'` students.
+ * Sync registered player accounts (`User` with `role: 'player'`) into the
+ * dedicated `players` collection. Indoor academy membership/training `Member`
+ * records are strictly excluded from the global Players Directory.
  */
 async function syncPlayersCollection() {
-    const [playerUsers, indoorPlayers, academies] = await Promise.all([
+    const [playerUsers, academies] = await Promise.all([
         User.find({ role: 'player', isActive: { $ne: false } }).select('name email phone sports city state country tenantId'),
-        Member.find({ type: 'player', status: 'active' }).select('name email phone academy tenantId'),
         Academy.find({}).select('_id name tenantId')
     ]);
 
@@ -27,7 +25,7 @@ async function syncPlayersCollection() {
         if (a.tenantId) academyByTenant.set(a.tenantId, a._id);
     }
 
-    // 1. Ensure each registered player account has a PlayerProfile
+    // Ensure each registered player account has a linked PlayerProfile
     for (const u of playerUsers) {
         const exists = await PlayerProfile.findOne({
             $or: [{ user: u._id }, ...(u.email ? [{ email: u.email.toLowerCase() }] : [])]
@@ -48,32 +46,6 @@ async function syncPlayersCollection() {
             });
         } else if (!exists.user) {
             await PlayerProfile.updateOne({ _id: exists._id }, { $set: { user: u._id } });
-        }
-    }
-
-    // 2. Ensure each academy indoor member with type === 'player' (NEVER 'training') has a PlayerProfile
-    for (const m of indoorPlayers) {
-        const exists = await PlayerProfile.findOne({
-            $or: [{ member: m._id }, ...(m.email ? [{ email: m.email.toLowerCase() }] : [])]
-        }).select('_id member academy tenantId');
-
-        const academyId = m.academy || (m.tenantId ? academyByTenant.get(m.tenantId) : null) || null;
-
-        if (!exists) {
-            await PlayerProfile.create({
-                member: m._id,
-                academy: academyId,
-                tenantId: m.tenantId || null,
-                name: m.name,
-                email: m.email?.toLowerCase() || undefined,
-                phone: m.phone || '',
-                sports: ['Badminton']
-            });
-        } else if (!exists.member) {
-            const patch = { member: m._id };
-            if (!exists.academy && academyId) patch.academy = academyId;
-            if (!exists.tenantId && m.tenantId) patch.tenantId = m.tenantId;
-            await PlayerProfile.updateOne({ _id: exists._id }, { $set: patch });
         }
     }
 }
@@ -154,7 +126,8 @@ export async function GET(req) {
         const academyId = searchParams.get('academyId') || '';
         const sport = searchParams.get('sport') || '';
 
-        const filter = { isActive: { $ne: false } };
+        // Only include common players who registered/logged in with an email account (`user` linked)
+        const filter = { isActive: { $ne: false }, user: { $ne: null } };
         if (academyId) {
             const lookup = buildAcademyLookup(academyId);
             if (lookup._id) {

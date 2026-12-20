@@ -115,10 +115,10 @@ export default function LoginPage() {
   };
 
   return (
-    <Card className="p-8 backdrop-blur-xl bg-surface/80 border-white/10 shadow-2xl">
-      <div className="mb-6 text-center">
-        <h1 className="text-2xl font-bold text-white">Welcome back</h1>
-        <p className="text-text-muted mt-2">Sign in to your dashboard</p>
+    <Card className="p-5 sm:p-8 backdrop-blur-xl bg-surface/80 border-white/10 shadow-2xl">
+      <div className="mb-5 sm:mb-6 text-center">
+        <h1 className="text-xl sm:text-2xl font-bold text-white">Welcome back</h1>
+        <p className="text-xs sm:text-sm text-text-muted mt-1.5 sm:mt-2">Sign in to your dashboard</p>
       </div>
       
       {deactivatedNotice && !isError && (
