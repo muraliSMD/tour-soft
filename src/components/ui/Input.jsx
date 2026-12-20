@@ -19,17 +19,17 @@ const Input = ({
   return (
     <div className="w-full">
       {label && (
-        <label className="block text-sm font-medium text-text-muted mb-1.5">
+        <label className="block text-xs sm:text-sm font-medium text-text-muted mb-1 sm:mb-1.5">
           {label}
         </label>
       )}
       <div className="relative">
         <input
           className={`
-            w-full bg-surface-highlight border rounded-lg px-4 py-2.5 text-white placeholder-text-muted/50
+            w-full bg-surface-highlight border rounded-xl sm:rounded-lg px-3 py-2 sm:px-4 sm:py-2.5 text-sm text-white placeholder-text-muted/50
             focus:outline-none focus:ring-2 transition-all
             ${stateBorderClass}
-            ${rightElement ? 'pr-11' : ''}
+            ${rightElement ? 'pr-10 sm:pr-11' : ''}
             ${className}
           `}
           aria-invalid={Boolean(error)}
@@ -42,11 +42,11 @@ const Input = ({
         )}
       </div>
       {error ? (
-        <p className="mt-1.5 text-xs text-red-400">{error}</p>
+        <p className="mt-1 text-[11px] sm:text-xs text-red-400">{error}</p>
       ) : success && successMessage ? (
-        <p className="mt-1.5 text-xs text-green-400 font-medium">{successMessage}</p>
+        <p className="mt-1 text-[11px] sm:text-xs text-green-400 font-medium">{successMessage}</p>
       ) : helperText ? (
-        <p className="mt-1.5 text-xs text-text-muted">{helperText}</p>
+        <p className="mt-1 text-[11px] sm:text-xs text-text-muted">{helperText}</p>
       ) : null}
     </div>
   );

@@ -30,6 +30,20 @@ export async function POST(req, { params }) {
             return NextResponse.json({ message: 'Cannot regenerate brackets for a completed tournament. Re-open it first.' }, { status: 400 });
         }
 
+        // Parse optional poolCount for Knockout tournaments (e.g. 3, 4, 5 pools for 50 teams)
+        let requestedPoolCount = 1;
+        try {
+            const body = await req.json();
+            if (body?.poolCount !== undefined) {
+                const parsed = Math.floor(Number(body.poolCount));
+                if (Number.isFinite(parsed) && parsed >= 1) {
+                    requestedPoolCount = parsed;
+                }
+            }
+        } catch {
+            // Empty body is valid — defaults to single bracket (poolCount = 1)
+        }
+
         const registrations = await Registration.find({ tournament: id, tenantId: tournament.tenantId, status: 'approved' });
         
         if (registrations.length < 2) {
@@ -170,38 +184,95 @@ export async function POST(req, { params }) {
              });
 
         } else {
-            // Default: Simple Single Elimination / Knockout (Current Logic)
-             for (let i = 0; i < participants.length; i += 2) {
-                if (i + 1 < participants.length) {
-                    const team1 = participants[i];
-                    const team2 = participants[i+1];
+            // Knockout Format: Single Bracket (poolCount = 1) OR Multi-Pool Knockout (poolCount = 2..N)
+            const maxAllowedPools = Math.max(1, Math.floor(participants.length / 2));
+            const numKnockoutPools = Math.min(Math.max(1, requestedPoolCount), maxAllowedPools);
 
-                    matchesToCreate.push({
-                        tenantId: tournament.tenantId,
-                        tournament: id,
-                        matchNumber: matchNum++,
-                        courtNumber: allocateCourtNumber(courtSeq++, numberOfCourts),
-                        team1: { name: team1.teamName, score: 0 },
-                        team2: { name: team2.teamName, score: 0 },
-                        targetScore: 21,
-                        status: 'pending',
-                        round: 1,
-                        type: 'Knockout'
-                    });
-                } else {
-                    // Odd participant receives an automatic Round 1 BYE win
-                    matchesToCreate.push({
-                        tenantId: tournament.tenantId,
-                        tournament: id,
-                        matchNumber: matchNum++,
-                        team1: { name: participants[i].teamName, score: 21 },
-                        team2: { name: 'BYE', score: 0 },
-                        targetScore: 21,
-                        status: 'completed',
-                        winner: 'team1',
-                        round: 1,
-                        type: 'Knockout'
-                    });
+            if (numKnockoutPools > 1) {
+                // Distribute participants evenly across Pool A, Pool B, Pool C, ...
+                const poolBuckets = Array.from({ length: numKnockoutPools }, () => []);
+                participants.forEach((participant, index) => {
+                    const poolIdx = Math.min(
+                        Math.floor((index * numKnockoutPools) / participants.length),
+                        numKnockoutPools - 1
+                    );
+                    poolBuckets[poolIdx].push(participant);
+                });
+
+                poolBuckets.forEach((poolParticipants, poolIndex) => {
+                    const poolLabel = poolIndex < 26
+                        ? `Pool ${String.fromCharCode(65 + poolIndex)}`
+                        : `Pool ${poolIndex + 1}`;
+
+                    for (let i = 0; i < poolParticipants.length; i += 2) {
+                        if (i + 1 < poolParticipants.length) {
+                            matchesToCreate.push({
+                                tenantId: tournament.tenantId,
+                                tournament: id,
+                                matchNumber: matchNum++,
+                                courtNumber: allocateCourtNumber(courtSeq++, numberOfCourts),
+                                team1: { name: poolParticipants[i].teamName, score: 0 },
+                                team2: { name: poolParticipants[i + 1].teamName, score: 0 },
+                                targetScore: 21,
+                                status: 'pending',
+                                round: 1,
+                                group: poolLabel,
+                                type: 'Knockout'
+                            });
+                        } else {
+                            // Odd participant inside this pool receives an automatic Round 1 BYE win
+                            matchesToCreate.push({
+                                tenantId: tournament.tenantId,
+                                tournament: id,
+                                matchNumber: matchNum++,
+                                team1: { name: poolParticipants[i].teamName, score: 21 },
+                                team2: { name: 'BYE', score: 0 },
+                                targetScore: 21,
+                                status: 'completed',
+                                winner: 'team1',
+                                isBye: true,
+                                round: 1,
+                                group: poolLabel,
+                                type: 'Knockout'
+                            });
+                        }
+                    }
+                });
+            } else {
+                // Standard Single Elimination / Knockout
+                for (let i = 0; i < participants.length; i += 2) {
+                    if (i + 1 < participants.length) {
+                        const team1 = participants[i];
+                        const team2 = participants[i + 1];
+
+                        matchesToCreate.push({
+                            tenantId: tournament.tenantId,
+                            tournament: id,
+                            matchNumber: matchNum++,
+                            courtNumber: allocateCourtNumber(courtSeq++, numberOfCourts),
+                            team1: { name: team1.teamName, score: 0 },
+                            team2: { name: team2.teamName, score: 0 },
+                            targetScore: 21,
+                            status: 'pending',
+                            round: 1,
+                            type: 'Knockout'
+                        });
+                    } else {
+                        // Odd participant receives an automatic Round 1 BYE win
+                        matchesToCreate.push({
+                            tenantId: tournament.tenantId,
+                            tournament: id,
+                            matchNumber: matchNum++,
+                            team1: { name: participants[i].teamName, score: 21 },
+                            team2: { name: 'BYE', score: 0 },
+                            targetScore: 21,
+                            status: 'completed',
+                            winner: 'team1',
+                            isBye: true,
+                            round: 1,
+                            type: 'Knockout'
+                        });
+                    }
                 }
             }
         }

@@ -52,11 +52,168 @@ export async function POST(req, { params }) {
         let nextMatchNum = maxMatchNumber + 1;
 
         // ============================================================
-        // BRANCH 1: PURE KNOCKOUT PROGRESSION (Round N -> Round N+1)
+        // BRANCH 1: PURE KNOCKOUT PROGRESSION (including Multi-Pool Knockout)
         // ============================================================
         if (!hasLeagueMatches) {
-            const latestRound = allMatches.reduce((max, m) => Math.max(max, m.round || 1), 1);
-            const currentRoundMatches = allMatches.filter(m => (m.round || 1) === latestRound);
+            const isPoolKnockoutMatch = (m) => /^Pool\s+[A-Z0-9]+$/i.test((m.group || '').trim());
+            const poolMatches = allMatches.filter(isPoolKnockoutMatch);
+            const interPoolPlayoffMatches = allMatches.filter((m) => !isPoolKnockoutMatch(m));
+
+            // SUB-BRANCH 1A: MULTI-POOL KNOCKOUT STAGE (Pool A, Pool B, ... -> Inter-Pool Playoffs)
+            if (poolMatches.length > 0 && interPoolPlayoffMatches.length === 0) {
+                const poolsMap = new Map();
+                for (const m of poolMatches) {
+                    const pName = (m.group || '').trim();
+                    if (!poolsMap.has(pName)) poolsMap.set(pName, []);
+                    poolsMap.get(pName).push(m);
+                }
+
+                const sortedPoolNames = Array.from(poolsMap.keys()).sort((a, b) =>
+                    a.localeCompare(b, undefined, { numeric: true })
+                );
+
+                // Verify all latest-round matches across every pool are completed
+                let incompleteCount = 0;
+                const poolWinnersByPool = new Map();
+
+                for (const pName of sortedPoolNames) {
+                    const pMatches = poolsMap.get(pName);
+                    const maxPoolRound = pMatches.reduce((max, m) => Math.max(max, m.round || 1), 1);
+                    const latestPoolMatches = pMatches.filter((m) => (m.round || 1) === maxPoolRound);
+                    const incomplete = latestPoolMatches.filter((m) => m.status !== 'completed' || !m.winner);
+                    incompleteCount += incomplete.length;
+
+                    const winners = latestPoolMatches.map((m) =>
+                        m.winner === 'team1' ? m.team1.name : m.team2.name
+                    );
+                    poolWinnersByPool.set(pName, winners);
+                }
+
+                if (incompleteCount > 0) {
+                    return NextResponse.json(
+                        { message: `${incompleteCount} pool match(es) are not completed yet. Complete all current pool matches before advancing.` },
+                        { status: 400 }
+                    );
+                }
+
+                const latestOverallRound = poolMatches.reduce((max, m) => Math.max(max, m.round || 1), 1);
+                const nextRound = latestOverallRound + 1;
+                const anyPoolNeedsMoreRounds = Array.from(poolWinnersByPool.values()).some((w) => w.length >= 2);
+
+                if (anyPoolNeedsMoreRounds) {
+                    // Advance each pool that still has >= 2 teams remaining to the next pool knockout round
+                    const nextPoolMatches = [];
+                    let courtSeq = 0;
+
+                    for (const pName of sortedPoolNames) {
+                        const winners = poolWinnersByPool.get(pName) || [];
+                        if (winners.length < 2) continue; // Pool already has its single Pool Winner waiting
+
+                        for (let i = 0; i < winners.length; i += 2) {
+                            if (i + 1 < winners.length) {
+                                nextPoolMatches.push({
+                                    tenantId: tournament.tenantId,
+                                    tournament: id,
+                                    matchNumber: nextMatchNum++,
+                                    courtNumber: allocateCourtNumber(courtSeq++, numberOfCourts),
+                                    team1: { name: winners[i], score: 0 },
+                                    team2: { name: winners[i + 1], score: 0 },
+                                    targetScore: 21,
+                                    status: 'pending',
+                                    round: nextRound,
+                                    type: 'Knockout',
+                                    group: pName
+                                });
+                            } else {
+                                nextPoolMatches.push({
+                                    tenantId: tournament.tenantId,
+                                    tournament: id,
+                                    matchNumber: nextMatchNum++,
+                                    team1: { name: winners[i], score: 21 },
+                                    team2: { name: 'BYE', score: 0 },
+                                    targetScore: 21,
+                                    status: 'completed',
+                                    winner: 'team1',
+                                    isBye: true,
+                                    round: nextRound,
+                                    type: 'Knockout',
+                                    group: pName
+                                });
+                            }
+                        }
+                    }
+
+                    const created = await Match.insertMany(nextPoolMatches);
+                    emitLiveUpdate({ type: 'bracket-advanced', tournamentId: id });
+                    return NextResponse.json({
+                        message: `Pool Knockout Round ${nextRound} generated!`,
+                        matches: created
+                    });
+                }
+
+                // ALL pools are down to 1 Pool Winner each -> Launch Inter-Pool Knockout Playoffs!
+                const poolChampions = sortedPoolNames
+                    .map((pName) => (poolWinnersByPool.get(pName) || [])[0])
+                    .filter(Boolean);
+
+                if (poolChampions.length < 2) {
+                    tournament.status = 'Completed';
+                    await tournament.save();
+                    return NextResponse.json({
+                        message: `Tournament completed! Champion: ${poolChampions[0]}`,
+                        champion: poolChampions[0]
+                    });
+                }
+
+                const playoffLabel = getKnockoutRoundLabel(poolChampions.length, nextRound);
+                const playoffMatches = [];
+                let courtSeq = 0;
+
+                for (let i = 0; i < poolChampions.length; i += 2) {
+                    if (i + 1 < poolChampions.length) {
+                        playoffMatches.push({
+                            tenantId: tournament.tenantId,
+                            tournament: id,
+                            matchNumber: nextMatchNum++,
+                            courtNumber: playoffLabel === 'Final' ? 1 : allocateCourtNumber(courtSeq++, numberOfCourts),
+                            team1: { name: poolChampions[i], score: 0 },
+                            team2: { name: poolChampions[i + 1], score: 0 },
+                            targetScore: 21,
+                            status: 'pending',
+                            round: nextRound,
+                            type: 'Knockout',
+                            group: playoffLabel === 'Final' ? 'Final' : `${playoffLabel}${poolChampions.length > 2 ? ` ${Math.floor(i / 2) + 1}` : ''}`
+                        });
+                    } else {
+                        playoffMatches.push({
+                            tenantId: tournament.tenantId,
+                            tournament: id,
+                            matchNumber: nextMatchNum++,
+                            team1: { name: poolChampions[i], score: 21 },
+                            team2: { name: 'BYE', score: 0 },
+                            targetScore: 21,
+                            status: 'completed',
+                            winner: 'team1',
+                            isBye: true,
+                            round: nextRound,
+                            type: 'Knockout',
+                            group: `${playoffLabel} (BYE)`
+                        });
+                    }
+                }
+
+                const created = await Match.insertMany(playoffMatches);
+                emitLiveUpdate({ type: 'playoffs-generated', tournamentId: id });
+                return NextResponse.json({
+                    message: `Inter-Pool ${playoffLabel} generated from ${poolChampions.length} Pool Winners!`,
+                    matches: created
+                });
+            }
+
+            // SUB-BRANCH 1B: STANDARD KNOCKOUT OR INTER-POOL PLAYOFF PROGRESSION (Round N -> Round N+1)
+            const progressionPool = interPoolPlayoffMatches.length > 0 ? interPoolPlayoffMatches : allMatches;
+            const latestRound = progressionPool.reduce((max, m) => Math.max(max, m.round || 1), 1);
+            const currentRoundMatches = progressionPool.filter(m => (m.round || 1) === latestRound);
 
             const incomplete = currentRoundMatches.filter(m => m.status !== 'completed' || !m.winner);
             if (incomplete.length > 0) {
@@ -90,7 +247,7 @@ export async function POST(req, { params }) {
                         tenantId: tournament.tenantId,
                         tournament: id,
                         matchNumber: nextMatchNum++,
-                        courtNumber: allocateCourtNumber(courtSeq++, numberOfCourts),
+                        courtNumber: roundLabel === 'Final' ? 1 : allocateCourtNumber(courtSeq++, numberOfCourts),
                         team1: { name: winners[i], score: 0 },
                         team2: { name: winners[i + 1], score: 0 },
                         targetScore: 21,
@@ -110,6 +267,7 @@ export async function POST(req, { params }) {
                         targetScore: 21,
                         status: 'completed',
                         winner: 'team1',
+                        isBye: true,
                         round: nextRound,
                         type: 'Knockout',
                         group: `${roundLabel} (BYE)`

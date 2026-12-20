@@ -64,7 +64,7 @@ export default function PlayersDirectoryPage() {
                 <div>
                     <h1 className="text-xl sm:text-2xl font-bold text-white">All-Academy Players Directory</h1>
                     <p className="text-sm text-text-muted mt-1">
-                        Competitive players across all academies with sports and match records (excludes training students).
+                        Registered players across PlayNexa with global rankings, sports, and match records.
                     </p>
                 </div>
                 <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface border border-white/10 text-xs text-text-muted self-start sm:self-auto">

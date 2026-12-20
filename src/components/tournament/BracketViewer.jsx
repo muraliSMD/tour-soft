@@ -23,13 +23,20 @@ const MatchNode = ({ match, interactive = false }) => {
         <div className={`w-64 sm:w-72 bg-surface border rounded-lg overflow-hidden flex flex-col shadow-lg relative z-10 transition-all ${
             isBye ? 'border-amber-500/30' : 'border-white/10'
         } ${interactive && !isBye ? 'hover:border-primary/50 hover:shadow-primary/10 cursor-pointer' : ''}`}>
-            <div className="flex justify-between items-center px-3 py-1.5 bg-white/5 border-b border-white/5">
-                <span className="text-xs text-text-muted font-medium">
+            <div className="flex justify-between items-center px-3 py-1.5 bg-white/5 border-b border-white/5 gap-1.5">
+                <span className="text-xs text-text-muted font-medium truncate">
                     Match #{match.matchNumber}{match.group ? ` · ${match.group}` : ''}
                 </span>
-                <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${statusBadge}`}>
-                    {isBye ? 'BYE' : match.status === 'in-progress' ? 'LIVE' : match.status}
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                    {match.courtNumber && !isBye && (
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-primary/15 text-primary border border-primary/30">
+                            C{match.courtNumber}
+                        </span>
+                    )}
+                    <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${statusBadge}`}>
+                        {isBye ? 'BYE' : match.status === 'in-progress' ? 'LIVE' : match.status}
+                    </span>
+                </div>
             </div>
 
             {/* Team 1 */}
@@ -235,6 +242,23 @@ const BracketViewer = ({ matches = [], format, interactive = false }) => {
         leagueMatches.length > 0 ||
         (format && (format.includes('League') || format.includes('Round Robin')));
 
+    const isPoolKoMatch = (m) => /^Pool\s+[A-Z0-9]+$/i.test((m.group || '').trim());
+    const poolKoMatches = !isLeagueTournament ? knockoutMatches.filter(isPoolKoMatch) : [];
+    const interPoolPlayoffMatches = !isLeagueTournament ? knockoutMatches.filter(m => !isPoolKoMatch(m)) : [];
+    const isMultiPoolKnockout = poolKoMatches.length > 0;
+
+    // Group Pool Knockout matches by Pool name
+    const poolGroups = isMultiPoolKnockout
+        ? Array.from(
+              poolKoMatches.reduce((map, m) => {
+                  const pName = (m.group || '').trim();
+                  if (!map.has(pName)) map.set(pName, []);
+                  map.get(pName).push(m);
+                  return map;
+              }, new Map()).entries()
+          ).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+        : [];
+
     return (
         <div className="space-y-8">
             {championName && (
@@ -264,6 +288,52 @@ const BracketViewer = ({ matches = [], format, interactive = false }) => {
                         </div>
                     )}
                 </>
+            ) : isMultiPoolKnockout ? (
+                <div className="space-y-8">
+                    {interPoolPlayoffMatches.length > 0 && (
+                        <div className="space-y-3">
+                            <h3 className="text-base sm:text-lg font-bold text-primary flex items-center gap-2">
+                                <Trophy size={18} />
+                                Inter-Pool Knockout Playoffs
+                            </h3>
+                            <KnockoutBracketView matches={interPoolPlayoffMatches} interactive={interactive} />
+                        </div>
+                    )}
+
+                    <div className="space-y-6">
+                        {poolGroups.map(([poolName, pMatches]) => {
+                            const maxRound = pMatches.reduce((max, m) => Math.max(max, m.round || 1), 1);
+                            const latestPoolMatches = pMatches.filter(m => (m.round || 1) === maxRound);
+                            const poolWinner =
+                                latestPoolMatches.length === 1 &&
+                                latestPoolMatches[0].status === 'completed' &&
+                                latestPoolMatches[0].winner
+                                    ? (latestPoolMatches[0].winner === 'team1'
+                                        ? latestPoolMatches[0].team1?.name
+                                        : latestPoolMatches[0].team2?.name)
+                                    : null;
+
+                            return (
+                                <div key={poolName} className="bg-surface/70 border border-white/10 rounded-xl p-4 sm:p-5 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                                        <h3 className="text-base sm:text-lg font-bold text-white">{poolName}</h3>
+                                        {poolWinner ? (
+                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-green-500/15 text-green-400 border border-green-500/30">
+                                                <Trophy size={13} />
+                                                Pool Winner: {poolWinner}
+                                            </span>
+                                        ) : (
+                                            <span className="text-xs text-text-muted">
+                                                {pMatches.filter(m => m.status === 'completed').length}/{pMatches.length} matches completed
+                                            </span>
+                                        )}
+                                    </div>
+                                    <KnockoutBracketView matches={pMatches} interactive={interactive} />
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
             ) : (
                 <KnockoutBracketView matches={matches} interactive={interactive} />
             )}
