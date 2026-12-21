@@ -38,7 +38,8 @@ const DIRECT_DASHBOARD_SECTIONS = new Set([
     'matches',
     'live-tv',
     'player',
-    'admin'
+    'admin',
+    'seo'
 ]);
 
 export function middleware(request) {
