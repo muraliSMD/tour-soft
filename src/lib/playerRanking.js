@@ -118,7 +118,7 @@ export function calculateSplitPoints(teamPoints, isPartnerEvent, memberCount = 1
  * When a player pairs with a different partner in another event, their individual points are summed.
  */
 export function calculateCombinedPairPoints(teamMembers = [], lookupMaps = {}) {
-    const { byEmail = new Map(), byUserId = new Map(), byName = new Map() } = lookupMaps;
+    const { byEmail = new Map(), byUserId = new Map() } = lookupMaps;
     const seenPlayerKeys = new Set();
     let totalPoints = 0;
     const memberBreakdown = [];
@@ -128,10 +128,10 @@ export function calculateCombinedPairPoints(teamMembers = [], lookupMaps = {}) {
         const normName = (member?.name || '').trim().toLowerCase();
         const userIdStr = member?.userId ? String(member.userId) : '';
 
+        // Match strictly by unique email or userId (never by name alone)
         const matched =
             (normEmail && byEmail.get(normEmail)) ||
-            (userIdStr && byUserId.get(userIdStr)) ||
-            (normName && byName.get(normName)) ||
+            (!normEmail && userIdStr && byUserId.get(userIdStr)) ||
             null;
 
         const dedupeKey = matched?._id ? String(matched._id) : (normEmail || normName);
@@ -170,11 +170,10 @@ export async function computeGlobalPlayerRankings() {
             .lean()
     ]);
 
-    // Index PlayerProfiles by _id, user, email, and name
+    // Index PlayerProfiles strictly by _id, user, and unique email (never by name)
     const byId = new Map();
     const byUserId = new Map();
     const byEmail = new Map();
-    const byName = new Map();
 
     const statsByProfileId = new Map();
 
@@ -183,10 +182,6 @@ export async function computeGlobalPlayerRankings() {
         byId.set(idStr, p);
         if (p.user) byUserId.set(String(p.user), p);
         if (p.email) byEmail.set(p.email.trim().toLowerCase(), p);
-        if (p.name) {
-            const norm = p.name.trim().toLowerCase();
-            if (!byName.has(norm)) byName.set(norm, p);
-        }
         statsByProfileId.set(idStr, {
             profileId: idStr,
             rankingPoints: 0,
@@ -234,16 +229,17 @@ export async function computeGlobalPlayerRankings() {
 
             for (const member of members) {
                 const normEmail = (member?.email || '').trim().toLowerCase();
-                const normName = (member?.name || '').trim().toLowerCase();
 
-                let matchedProfile =
-                    (normEmail && byEmail.get(normEmail)) ||
-                    (normName && byName.get(normName)) ||
-                    null;
-
-                // Fallback to registration's lead user if member is first member
+                let matchedProfile = null;
+                if (normEmail) {
+                    // Email is the unique identifier — never fall back to name matching
+                    matchedProfile = byEmail.get(normEmail) || null;
+                }
                 if (!matchedProfile && reg?.user && member === members[0]) {
-                    matchedProfile = byUserId.get(String(reg.user)) || null;
+                    const leadProfile = byUserId.get(String(reg.user)) || null;
+                    if (leadProfile && (!normEmail || (leadProfile.email || '').trim().toLowerCase() === normEmail)) {
+                        matchedProfile = leadProfile;
+                    }
                 }
 
                 if (!matchedProfile) continue;
@@ -308,18 +304,13 @@ export async function computeGlobalPlayerRankings() {
         statsByProfileId.get(rankedList[i]._id).rank = currentRank;
     }
 
-    // Build quick lookup maps enriched with rankingPoints & rank
+    // Build quick lookup maps enriched with rankingPoints & rank (strictly email & userId)
     const lookupByEmail = new Map();
     const lookupByUserId = new Map();
-    const lookupByName = new Map();
 
     for (const item of rankedList) {
         if (item.email) lookupByEmail.set(item.email, item);
         if (item.user) lookupByUserId.set(item.user, item);
-        if (item.name) {
-            const norm = item.name.trim().toLowerCase();
-            if (!lookupByName.has(norm)) lookupByName.set(norm, item);
-        }
     }
 
     return {
@@ -327,8 +318,7 @@ export async function computeGlobalPlayerRankings() {
         rankedList,
         lookupMaps: {
             byEmail: lookupByEmail,
-            byUserId: lookupByUserId,
-            byName: lookupByName
+            byUserId: lookupByUserId
         }
     };
 }

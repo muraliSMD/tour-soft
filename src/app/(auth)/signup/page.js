@@ -441,8 +441,14 @@ export default function SignupPage() {
             )}
         </div>
 
-        <Button className="w-full" disabled={isLoading}>
-            {isLoading ? <Loader size="small" /> : 'Create Account'}
+        <Button type="submit" className="w-full h-11" disabled={isLoading || Boolean(user)}>
+            {isLoading ? (
+                <Loader size="small" text="Creating account..." />
+            ) : user ? (
+                <Loader size="small" text="Redirecting..." />
+            ) : (
+                'Create Account'
+            )}
         </Button>
       </form>
 

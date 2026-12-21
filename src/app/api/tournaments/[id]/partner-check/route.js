@@ -6,6 +6,7 @@ import Registration from '@/models/Registration';
 import Tournament from '@/models/Tournament';
 import { protect } from '@/lib/auth';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
+import { computeGlobalPlayerRankings } from '@/lib/playerRanking';
 
 // GET /api/tournaments/[id]/partner-check?email=...
 // Checks whether a partner email is valid, already registered in this tournament,
@@ -42,6 +43,12 @@ export async function GET(req, { params }) {
             })
         ]);
 
+        let liveRanking = null;
+        if (existingProfile?._id) {
+            const rankings = await computeGlobalPlayerRankings();
+            liveRanking = rankings.statsByProfileId.get(String(existingProfile._id)) || null;
+        }
+
         return NextResponse.json({
             email: rawEmail,
             isSelf,
@@ -52,8 +59,8 @@ export async function GET(req, { params }) {
                 ? {
                     name: existingProfile?.name || existingUser?.name || '',
                     phone: existingProfile?.phone || existingUser?.phone || '',
-                    rankingPoints: existingProfile?.rankingPoints || 0,
-                    rank: existingProfile?.rank || null
+                    rankingPoints: liveRanking?.rankingPoints || 0,
+                    rank: liveRanking?.rank || null
                 }
                 : null
         });

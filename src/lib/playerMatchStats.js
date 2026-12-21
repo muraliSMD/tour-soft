@@ -21,6 +21,10 @@ export function extractPartnerName(reg, playerEmail, playerName) {
     const normEmail = (playerEmail || '').trim().toLowerCase();
     const normName = (playerName || '').trim().toLowerCase();
 
+    const hasEmailMatch = Boolean(
+        normEmail && members.some((m) => (m?.email || '').trim().toLowerCase() === normEmail)
+    );
+
     let removedSelf = false;
     const partners = [];
 
@@ -30,7 +34,7 @@ export function extractPartnerName(reg, playerEmail, playerName) {
         const mNameNorm = mName.toLowerCase();
 
         const isSelfByEmail = Boolean(normEmail && mEmail && mEmail === normEmail);
-        const isSelfByName = Boolean(!isSelfByEmail && normName && mNameNorm && mNameNorm === normName);
+        const isSelfByName = Boolean(!hasEmailMatch && !mEmail && normName && mNameNorm && mNameNorm === normName);
 
         if (!removedSelf && (isSelfByEmail || isSelfByName)) {
             removedSelf = true;
@@ -61,11 +65,6 @@ export async function computePlayerMatchStats(profile, userId = null) {
     if (playerEmail) {
         regQuery.push({
             'teamMembers.email': { $regex: new RegExp(`^${escapeRegex(playerEmail)}$`, 'i') }
-        });
-    }
-    if (playerName) {
-        regQuery.push({
-            'teamMembers.name': { $regex: new RegExp(`^${escapeRegex(playerName)}$`, 'i') }
         });
     }
 
@@ -109,11 +108,6 @@ export async function computePlayerMatchStats(profile, userId = null) {
         }
     }
 
-    if (playerName && !seenTeamNames.has(normPlayerName)) {
-        seenTeamNames.add(normPlayerName);
-        teamNameRegexes.push(new RegExp(`^${escapeRegex(playerName)}$`, 'i'));
-    }
-
     const tournamentIds = Array.from(tournamentIdSet);
 
     const matches = tournamentIds.length > 0 && teamNameRegexes.length > 0
@@ -151,8 +145,8 @@ export async function computePlayerMatchStats(profile, userId = null) {
         const team1Info = regLookup.get(`${tId}::${t1Norm}`) || null;
         const team2Info = regLookup.get(`${tId}::${t2Norm}`) || null;
 
-        const isTeam1 = Boolean(team1Info) || (Boolean(normPlayerName) && t1Norm === normPlayerName);
-        const isTeam2 = Boolean(team2Info) || (Boolean(normPlayerName) && t2Norm === normPlayerName);
+        const isTeam1 = Boolean(team1Info);
+        const isTeam2 = Boolean(team2Info);
         const matchedInfo = isTeam1 ? team1Info : (isTeam2 ? team2Info : null);
 
         let result = 'pending';

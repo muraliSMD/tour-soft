@@ -155,13 +155,15 @@ export default function TournamentRegisterPage() {
 
     const matchedPartnerPoints = useMemo(() => {
         const pEmail = formData.partnerEmail.trim().toLowerCase();
-        const pName = formData.partnerName.trim().toLowerCase();
-        if (!pEmail && !pName) return 0;
+        if (!pEmail) return 0;
+        if (partnerLookup?.email === pEmail && partnerLookup?.partner) {
+            return partnerLookup.partner.rankingPoints || 0;
+        }
         const found = directoryPlayers.find(
-            (p) => (pEmail && p.email?.toLowerCase() === pEmail) || (pName && p.name?.trim().toLowerCase() === pName)
+            (p) => p.email?.trim().toLowerCase() === pEmail
         );
         return found?.rankingPoints || 0;
-    }, [directoryPlayers, formData.partnerEmail, formData.partnerName]);
+    }, [directoryPlayers, formData.partnerEmail, partnerLookup]);
 
     const handleSelectRegisteredPartner = (playerId) => {
         if (!playerId) return;

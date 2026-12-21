@@ -15,12 +15,7 @@ export async function GET(req) {
         const orConditions = [{ user: user._id }];
         if (user.email) {
             orConditions.push({
-                'teamMembers.email': { $regex: new RegExp(`^${user.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
-            });
-        }
-        if (user.name?.trim()) {
-            orConditions.push({
-                'teamMembers.name': { $regex: new RegExp(`^${user.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+                'teamMembers.email': { $regex: new RegExp(`^${user.email.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
             });
         }
 

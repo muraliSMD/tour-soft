@@ -55,15 +55,12 @@ async function syncPlayersCollection() {
  */
 function computeStatsForPlayer(player, registrations, matches) {
     const playerUserId = player.user?.toString();
-    const playerEmail = player.email?.toLowerCase();
-    const playerName = player.name?.trim().toLowerCase();
+    const playerEmail = player.email?.trim().toLowerCase();
 
-    // Find registrations belonging to this player
+    // Find registrations belonging to this player strictly by unique email / userId (never by name)
     const playerRegs = registrations.filter((reg) => {
         if (playerUserId && reg.user?.toString() === playerUserId) return true;
-        if (playerEmail && reg.teamMembers?.some(tm => tm.email?.toLowerCase() === playerEmail)) return true;
-        if (playerName && reg.teamMembers?.some(tm => tm.name?.trim().toLowerCase() === playerName)) return true;
-        if (playerName && reg.teamName?.trim().toLowerCase() === playerName) return true;
+        if (playerEmail && reg.teamMembers?.some(tm => tm.email?.trim().toLowerCase() === playerEmail)) return true;
         return false;
     });
 
@@ -84,8 +81,8 @@ function computeStatsForPlayer(player, registrations, matches) {
         const t2Name = m.team2?.name?.trim().toLowerCase();
         if (t1Name === 'bye' || t2Name === 'bye') continue;
 
-        const isTeam1 = teamKeySet.has(`${tId}::${t1Name}`) || (playerName && t1Name === playerName);
-        const isTeam2 = teamKeySet.has(`${tId}::${t2Name}`) || (playerName && t2Name === playerName);
+        const isTeam1 = teamKeySet.has(`${tId}::${t1Name}`);
+        const isTeam2 = teamKeySet.has(`${tId}::${t2Name}`);
 
         if (isTeam1 || isTeam2) {
             played++;
@@ -147,7 +144,7 @@ export async function GET(req) {
                 .populate('academy', 'name slug tenantId location')
                 .sort({ name: 1 })
                 .lean(),
-            Registration.find({}).select('user tournament teamName teamMembers').lean(),
+            Registration.find({ status: { $ne: 'rejected' } }).select('user tournament teamName teamMembers').lean(),
             Match.find({ status: 'completed', isBye: { $ne: true } }).select('tournament team1 team2 winner status isBye').lean(),
             computeGlobalPlayerRankings()
         ]);
