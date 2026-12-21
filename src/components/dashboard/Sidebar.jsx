@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import useAuthStore from '@/store/useAuthStore';
+import useAcademyStore from '@/store/useAcademyStore';
 import { dashboardPath } from '@/lib/routes';
 
 const GridIcon = () => (
@@ -40,7 +41,11 @@ const LogoutIcon = () => (
 
 const Sidebar = ({ isOpen }) => {
     const { logout, user, activeTenantSlug } = useAuthStore();
+    const { notifications } = useAcademyStore();
     const to = (subpath = '') => dashboardPath(subpath, user, activeTenantSlug);
+    const unreadSupportCount = (notifications || []).filter(
+        (n) => !n.isRead && (n.type === 'support_ticket' || n.type === 'support_reply')
+    ).length;
 
     const handleLogout = () => {
         logout();
@@ -122,11 +127,25 @@ const Sidebar = ({ isOpen }) => {
                             {isOpen && <span className="font-medium whitespace-nowrap">Demo Requests</span>}
                         </Link>
 
-                        <Link href={to('/support')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                        <Link href={to('/support')} className={`relative flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                             <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
                             </svg>
-                            {isOpen && <span className="font-medium whitespace-nowrap">Support Tickets</span>}
+                            {isOpen && (
+                                <span className="font-medium whitespace-nowrap flex-1 flex items-center justify-between gap-2">
+                                    <span>Support Tickets</span>
+                                    {unreadSupportCount > 0 && (
+                                        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold inline-flex items-center justify-center">
+                                            {unreadSupportCount}
+                                        </span>
+                                    )}
+                                </span>
+                            )}
+                            {!isOpen && unreadSupportCount > 0 && (
+                                <span className="absolute top-1 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold inline-flex items-center justify-center">
+                                    {unreadSupportCount}
+                                </span>
+                            )}
                         </Link>
 
                         <Link href={to('/seo')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
@@ -210,11 +229,25 @@ const Sidebar = ({ isOpen }) => {
                             {isOpen && <span className="font-medium whitespace-nowrap">All Users</span>}
                         </Link>
 
-                        <Link href={to('/support')} className={`flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
+                        <Link href={to('/support')} className={`relative flex items-center gap-3 px-3 py-2 text-text-muted hover:text-white hover:bg-white/5 rounded-lg transition-colors ${!isOpen && 'justify-center'}`}>
                             <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
                             </svg>
-                            {isOpen && <span className="font-medium whitespace-nowrap">Support &amp; Help</span>}
+                            {isOpen && (
+                                <span className="font-medium whitespace-nowrap flex-1 flex items-center justify-between gap-2">
+                                    <span>Support &amp; Help</span>
+                                    {unreadSupportCount > 0 && (
+                                        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold inline-flex items-center justify-center">
+                                            {unreadSupportCount}
+                                        </span>
+                                    )}
+                                </span>
+                            )}
+                            {!isOpen && unreadSupportCount > 0 && (
+                                <span className="absolute top-1 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold inline-flex items-center justify-center">
+                                    {unreadSupportCount}
+                                </span>
+                            )}
                         </Link>
                     </>
                 )}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
     LifeBuoy,
     Plus,
@@ -55,7 +55,7 @@ const PRIORITY_BADGE = {
 
 export default function SupportPage() {
     const { user } = useAuthStore();
-    const { fetchNotifications } = useAcademyStore();
+    const { fetchNotifications, notifications, markNotificationRead } = useAcademyStore();
     const isSuperAdmin = user?.role === 'owner';
 
     const [tickets, setTickets] = useState([]);
@@ -75,27 +75,178 @@ export default function SupportPage() {
     // Reply thread state
     const [replyText, setReplyText] = useState('');
     const [sendingReply, setSendingReply] = useState(false);
+    const [seenMap, setSeenMap] = useState({});
+    const [liveNewInOpenTicket, setLiveNewInOpenTicket] = useState(0);
 
-    const loadTickets = useCallback(async () => {
-        setLoading(true);
+    const threadEndRef = useRef(null);
+    const selectedTicketRef = useRef(null);
+    const prevMsgCountByTicketRef = useRef(new Map());
+
+    const storageKey = user?._id ? `playnexa_support_seen_${user._id}` : null;
+
+    // Load persisted last-seen timestamps per ticket
+    useEffect(() => {
+        if (!storageKey || typeof window === 'undefined') return;
+        try {
+            const raw = window.localStorage.getItem(storageKey);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    setSeenMap(parsed);
+                }
+            }
+        } catch {
+            // Ignore storage errors
+        }
+    }, [storageKey]);
+
+    const markTicketSeen = useCallback((ticket) => {
+        if (!ticket?._id) return;
+        const messages = Array.isArray(ticket.messages) ? ticket.messages : [];
+        const latestTs = messages.length > 0
+            ? new Date(messages[messages.length - 1].createdAt || ticket.updatedAt || Date.now()).getTime()
+            : new Date(ticket.updatedAt || Date.now()).getTime();
+
+        setSeenMap((prev) => {
+            if ((prev[ticket._id] || 0) >= latestTs) return prev;
+            const next = { ...prev, [ticket._id]: latestTs };
+            if (storageKey && typeof window !== 'undefined') {
+                try {
+                    window.localStorage.setItem(storageKey, JSON.stringify(next));
+                } catch {
+                    // Ignore quota errors
+                }
+            }
+            return next;
+        });
+    }, [storageKey]);
+
+    const getUnreadCount = useCallback((ticket) => {
+        if (!ticket?._id || !user?._id) return 0;
+        const lastSeen = seenMap[ticket._id] || 0;
+        const messages = Array.isArray(ticket.messages) ? ticket.messages : [];
+        let count = 0;
+        for (const msg of messages) {
+            const isOwnMessage = String(msg.sender) === String(user._id);
+            if (isOwnMessage) continue;
+            const msgTs = new Date(msg.createdAt || ticket.updatedAt || 0).getTime();
+            if (msgTs > lastSeen) {
+                count += 1;
+            }
+        }
+        return count;
+    }, [seenMap, user?._id]);
+
+    const totalUnreadMessages = useMemo(
+        () => tickets.reduce((sum, t) => sum + getUnreadCount(t), 0),
+        [tickets, getUnreadCount]
+    );
+
+    const loadTickets = useCallback(async ({ silent = false } = {}) => {
+        if (!silent) setLoading(true);
         try {
             const res = await api.get(`/support-tickets?status=${encodeURIComponent(statusFilter)}`);
             const list = Array.isArray(res.data?.data) ? res.data.data : [];
+
+            // Detect newly arrived messages in the currently open ticket during live updates
+            const currentOpen = selectedTicketRef.current;
+            if (silent && currentOpen?._id) {
+                const updatedOpen = list.find((t) => t._id === currentOpen._id);
+                if (updatedOpen) {
+                    const prevCount = prevMsgCountByTicketRef.current.get(updatedOpen._id) ?? (currentOpen.messages?.length || 0);
+                    const nextMessages = Array.isArray(updatedOpen.messages) ? updatedOpen.messages : [];
+                    if (nextMessages.length > prevCount) {
+                        const incomingFromOther = nextMessages
+                            .slice(prevCount)
+                            .filter((m) => String(m.sender) !== String(user?._id)).length;
+                        if (incomingFromOther > 0) {
+                            setLiveNewInOpenTicket((c) => c + incomingFromOther);
+                        }
+                    }
+                }
+            }
+
+            // Update message count cache
+            const nextCountMap = new Map();
+            list.forEach((t) => nextCountMap.set(t._id, Array.isArray(t.messages) ? t.messages.length : 0));
+            prevMsgCountByTicketRef.current = nextCountMap;
+
             setTickets(list);
             setSelectedTicket((prev) => {
                 if (!prev) return list[0] || null;
                 return list.find((t) => t._id === prev._id) || list[0] || null;
             });
         } catch (err) {
-            console.error('Failed to load support tickets:', err);
+            if (!silent) console.error('Failed to load support tickets:', err);
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
-    }, [statusFilter]);
+    }, [statusFilter, user?._id]);
 
     useEffect(() => {
-        if (user) loadTickets();
-    }, [user, loadTickets]);
+        selectedTicketRef.current = selectedTicket;
+    }, [selectedTicket]);
+
+    // Auto-scroll conversation to latest message when selected ticket messages change
+    useEffect(() => {
+        if (threadEndRef.current) {
+            threadEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }, [selectedTicket?._id, selectedTicket?.messages?.length]);
+
+    // Clear unread support notifications when visiting the support page
+    useEffect(() => {
+        if (!user || !notifications?.length) return;
+        notifications
+            .filter((n) => !n.isRead && (n.type === 'support_ticket' || n.type === 'support_reply'))
+            .forEach((n) => markNotificationRead(n));
+    }, [user, notifications, markNotificationRead]);
+
+    // Initial load + real-time SSE + lightweight fallback polling (zero manual refresh needed)
+    useEffect(() => {
+        if (!user) return;
+        loadTickets({ silent: false });
+
+        let eventSource = null;
+        if (typeof window !== 'undefined' && typeof EventSource !== 'undefined') {
+            eventSource = new EventSource('/api/public/live/stream');
+            eventSource.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type === 'support-ticket-created' || data.type === 'support-ticket-updated') {
+                        loadTickets({ silent: true });
+                        fetchNotifications({ force: true });
+                    }
+                } catch {
+                    // Ignore malformed SSE payloads
+                }
+            };
+        }
+
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                loadTickets({ silent: true });
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        const pollInterval = setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            loadTickets({ silent: true });
+        }, 6000);
+
+        return () => {
+            if (eventSource) eventSource.close();
+            document.removeEventListener('visibilitychange', handleVisibility);
+            clearInterval(pollInterval);
+        };
+    }, [user, loadTickets, fetchNotifications]);
+
+    const handleSelectTicket = (ticket) => {
+        setSelectedTicket(ticket);
+        setLiveNewInOpenTicket(0);
+        markTicketSeen(ticket);
+    };
 
     const handleCreateTicket = async (e) => {
         e.preventDefault();
@@ -139,6 +290,8 @@ export default function SupportPage() {
             if (updated) {
                 setTickets((prev) => prev.map((t) => (t._id === updated._id ? updated : t)));
                 setSelectedTicket(updated);
+                setLiveNewInOpenTicket(0);
+                markTicketSeen(updated);
             }
             setReplyText('');
             fetchNotifications({ force: true });
@@ -175,11 +328,16 @@ export default function SupportPage() {
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
                         <LifeBuoy className="w-6 h-6 text-primary" />
                         <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                             {isSuperAdmin ? 'Super Admin Support Desk' : 'Support & Help Center'}
                         </h1>
+                        {totalUnreadMessages > 0 && (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-red-500 text-white shadow-md shadow-red-500/30 animate-pulse">
+                                {totalUnreadMessages} New {totalUnreadMessages === 1 ? 'Message' : 'Messages'}
+                            </span>
+                        )}
                     </div>
                     <p className="text-sm text-text-muted mt-1">
                         {isSuperAdmin
@@ -342,20 +500,30 @@ export default function SupportPage() {
                     <div className="lg:col-span-5 space-y-3">
                         {tickets.map((t) => {
                             const active = selectedTicket?._id === t._id;
+                            const unreadCount = getUnreadCount(t);
                             return (
                                 <Card
                                     key={t._id}
-                                    onClick={() => setSelectedTicket(t)}
+                                    onClick={() => handleSelectTicket(t)}
                                     className={`p-4 cursor-pointer transition-all ${
                                         active
                                             ? 'border-primary bg-primary/5'
+                                            : unreadCount > 0
+                                            ? 'border-red-500/40 bg-red-500/[0.04] hover:border-red-400/60'
                                             : 'border-white/10 hover:border-white/25'
                                     }`}
                                 >
                                     <div className="flex items-start justify-between gap-2 mb-1.5">
-                                        <span className="font-mono text-xs font-bold text-primary">
-                                            {t.ticketNumber}
-                                        </span>
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-mono text-xs font-bold text-primary">
+                                                {t.ticketNumber}
+                                            </span>
+                                            {unreadCount > 0 && (
+                                                <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-extrabold bg-red-500 text-white">
+                                                    {unreadCount} new
+                                                </span>
+                                            )}
+                                        </div>
                                         <div className="flex items-center gap-1.5">
                                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${PRIORITY_BADGE[t.priority] || PRIORITY_BADGE.medium}`}>
                                                 {t.priority}
@@ -481,6 +649,24 @@ export default function SupportPage() {
                                     )}
                                 </div>
 
+                                {/* Live New Message Banner inside open ticket */}
+                                {liveNewInOpenTicket > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setLiveNewInOpenTicket(0);
+                                            markTicketSeen(selectedTicket);
+                                            threadEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                        }}
+                                        className="w-full py-2 px-3 rounded-xl bg-primary/15 border border-primary/40 text-primary text-xs font-bold flex items-center justify-between hover:bg-primary/20 transition-colors cursor-pointer"
+                                    >
+                                        <span>
+                                            {liveNewInOpenTicket} new {liveNewInOpenTicket === 1 ? 'message' : 'messages'} received
+                                        </span>
+                                        <span className="underline">Mark as read</span>
+                                    </button>
+                                )}
+
                                 {/* Conversation Thread */}
                                 <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
                                     {(selectedTicket.messages || []).map((msg, idx) => {
@@ -517,6 +703,7 @@ export default function SupportPage() {
                                             </div>
                                         );
                                     })}
+                                    <div ref={threadEndRef} />
                                 </div>
 
                                 {/* Reply Input */}
