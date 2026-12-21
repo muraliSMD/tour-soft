@@ -174,10 +174,14 @@ export async function sendPartnerRegistrationEmail({
     tournamentTitle,
     tournamentSlug,
     startDate,
-    hasAccount = false
+    hasAccount = false,
+    appBaseUrl = ''
 }) {
-    const appUrl = cleanEnv(process.env.NEXT_PUBLIC_APP_URL) || 'http://localhost:3000';
-    const base = appUrl.replace(/\/+$/, '');
+    const resolvedBase =
+        cleanEnv(appBaseUrl) ||
+        cleanEnv(process.env.NEXT_PUBLIC_APP_URL) ||
+        'http://localhost:3000';
+    const base = resolvedBase.replace(/\/+$/, '');
     const targetPath = `/dashboard/player/${tournamentSlug}`;
     const actionUrl = hasAccount
         ? `${base}/login?email=${encodeURIComponent(to)}&redirect=${encodeURIComponent(targetPath)}`

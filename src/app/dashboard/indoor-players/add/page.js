@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Clock, Trash2, X } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
+import DatePicker from '@/components/ui/DatePicker';
 import useMemberStore from '@/store/useMemberStore';
 import useBatchStore from '@/store/useBatchStore';
 import { mergeBatchOptions, formatBatchLabel } from '@/lib/batches';
@@ -388,19 +389,15 @@ export default function AddMemberPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label className="block text-sm font-medium text-text-muted mb-1">Joining Date</label>
-                            <input
-                                type="date"
+                            <DatePicker
                                 required
-                                className={`w-full bg-surface-highlight border rounded-lg px-4 py-2 text-white focus:outline-none ${
-                                    fieldErrors.joiningDate
-                                        ? 'border-red-500 focus:border-red-500'
-                                        : 'border-white/10 focus:border-primary'
-                                }`}
                                 value={formData.joiningDate}
                                 onChange={e => {
                                     setFormData({ ...formData, joiningDate: e.target.value });
                                     if (fieldErrors.joiningDate) setFieldErrors((prev) => ({ ...prev, joiningDate: '' }));
                                 }}
+                                error={fieldErrors.joiningDate ? ' ' : ''}
+                                placeholder="Select joining date"
                             />
                             {fieldErrors.joiningDate && (
                                 <p className="mt-1 text-xs text-red-400">{fieldErrors.joiningDate}</p>

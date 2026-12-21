@@ -40,13 +40,26 @@ export default function TournamentOverviewPage() {
                      <h2 className="text-xl font-bold text-white mb-4">Recent Activity</h2>
                      <Card className="p-6">
                         <div className="space-y-4">
-                            <div className="flex gap-4 items-start border-b border-white/5 pb-4">
+                            <div className="flex gap-4 items-start border-b border-white/5 pb-4 last:border-b-0 last:pb-0">
                                 <div className="w-2 h-2 mt-2 rounded-full bg-primary flex-shrink-0"></div>
                                 <div>
                                     <p className="text-sm text-text-muted">
-                                        <span className="text-white font-medium">System</span> created the tournament.
+                                        <span className="text-white font-medium">
+                                            {activeTournament.user?.name || activeTournament.academy?.name || 'Admin'}
+                                        </span>{' '}
+                                        created the tournament.
                                     </p>
-                                    <span className="text-xs text-text-muted/50">Recently</span>
+                                    <span className="text-xs text-text-muted/60">
+                                        {activeTournament.createdAt
+                                            ? new Date(activeTournament.createdAt).toLocaleString('en-IN', {
+                                                  day: 'numeric',
+                                                  month: 'short',
+                                                  year: 'numeric',
+                                                  hour: 'numeric',
+                                                  minute: '2-digit'
+                                              })
+                                            : 'Recently'}
+                                    </span>
                                 </div>
                             </div>
                         </div>

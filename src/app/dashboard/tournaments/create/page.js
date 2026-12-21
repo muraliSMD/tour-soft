@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Card from '@/components/ui/Card';
 import Input from '@/components/ui/Input';
+import DatePicker from '@/components/ui/DatePicker';
 import Button from '@/components/ui/Button';
 import { useRouter, useSearchParams } from 'next/navigation';
 import useTournamentStore from '@/store/useTournamentStore';
@@ -347,12 +348,11 @@ export default function CreateTournamentPage() {
                       <label className="block text-sm font-medium text-text-muted mb-1.5">
                         Age Cutoff Reference Date <span className="text-xs opacity-75">(Optional)</span>
                       </label>
-                      <input
-                        type="date"
+                      <DatePicker
                         name="ageCutoffDate"
                         value={ageCutoffDate}
                         onChange={onChange}
-                        className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                        placeholder="Select cutoff date"
                       />
                     </div>
                     <p className="text-xs text-text-muted pb-1">
@@ -427,12 +427,12 @@ export default function CreateTournamentPage() {
               </div>
             
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <Input 
-                    label="Start Date" 
+                <DatePicker
+                    label="Start Date"
                     name="startDate"
                     value={startDate}
                     onChange={onChange}
-                    type="date" 
+                    placeholder="Select start date"
                 />
                  <Input 
                     label="Max Teams" 
