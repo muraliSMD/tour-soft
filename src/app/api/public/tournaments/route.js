@@ -21,6 +21,8 @@ export async function GET(req) {
             query.status = 'Draft';
         } else if (statusParam === 'active' || statusParam === 'live') {
             query.status = 'Active';
+        } else if (statusParam === 'upcoming' || statusParam === 'upcoming_active') {
+            query.status = { $in: ['Draft', 'Active'] };
         } else if (statusParam === 'completed') {
             query.status = 'Completed';
         }

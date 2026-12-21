@@ -60,7 +60,9 @@ export async function PUT(req, { params }) {
             ageCutoffDate,
             eligibilityCategory,
             registrationScope,
-            allowedCity
+            allowedCity,
+            entryFee,
+            termsAndConditions
         } = body;
         
         const updateData = {};
@@ -102,6 +104,19 @@ export async function PUT(req, { params }) {
         }
         if (allowedCity !== undefined && (updateData.registrationScope === 'city' || (!updateData.registrationScope && tournament.registrationScope === 'city'))) {
             updateData.allowedCity = String(allowedCity).trim();
+        }
+        if (entryFee !== undefined) {
+            const parsedFee = entryFee === '' || entryFee === null ? 0 : Number(entryFee);
+            if (Number.isNaN(parsedFee) || parsedFee < 0) {
+                return NextResponse.json(
+                    { message: 'Entry fee must be a valid non-negative number' },
+                    { status: 400 }
+                );
+            }
+            updateData.entryFee = parsedFee;
+        }
+        if (termsAndConditions !== undefined) {
+            updateData.termsAndConditions = typeof termsAndConditions === 'string' ? termsAndConditions.trim() : '';
         }
 
         console.log('UpdateData constructed:', updateData);

@@ -39,12 +39,14 @@ export default function HomeTournamentsSection() {
         try {
             const opts = { cache: 'no-store', signal: controller.signal };
             const [tourRes, liveRes] = await Promise.all([
-                fetch('/api/public/tournaments?limit=6', opts),
+                fetch('/api/public/tournaments?status=upcoming&limit=6', opts),
                 fetch('/api/public/live', opts)
             ]);
             if (tourRes.ok) {
                 const data = await tourRes.json();
-                if (Array.isArray(data)) setTournaments(data);
+                if (Array.isArray(data)) {
+                    setTournaments(data.filter((t) => t.status !== 'Completed'));
+                }
             }
             if (liveRes.ok) {
                 const liveJson = await liveRes.json();

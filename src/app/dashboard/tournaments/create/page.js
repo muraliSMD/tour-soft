@@ -9,6 +9,7 @@ import useTournamentStore from '@/store/useTournamentStore';
 import useAuthStore from '@/store/useAuthStore';
 import Loader from '@/components/ui/Loader';
 import { BADMINTON_AGE_CATEGORIES, isAgeRestrictedCategory } from '@/lib/tournamentAge';
+import { DEFAULT_TOURNAMENT_TERMS } from '@/lib/tournamentTerms';
 
 const sports = [
   "Badminton"
@@ -81,6 +82,8 @@ export default function CreateTournamentPage() {
       allowedCity: '',
       startDate: '',
       maxParticipants: 16,
+      entryFee: '',
+      termsAndConditions: DEFAULT_TOURNAMENT_TERMS,
       selectedAcademy: preSelectedAcademyId || ''
   });
 
@@ -98,6 +101,8 @@ export default function CreateTournamentPage() {
       allowedCity,
       startDate,
       maxParticipants,
+      entryFee,
+      termsAndConditions,
       selectedAcademy
   } = formData;
 
@@ -147,6 +152,10 @@ export default function CreateTournamentPage() {
       if (!maxParticipants || Number.isNaN(parsedMax) || parsedMax < 2) {
           errs.maxParticipants = 'Max teams must be at least 2.';
       }
+      const parsedEntryFee = entryFee === '' ? 0 : Number(entryFee);
+      if (Number.isNaN(parsedEntryFee) || parsedEntryFee < 0) {
+          errs.entryFee = 'Entry fee must be 0 or a positive amount.';
+      }
       setFieldErrors(errs);
       if (Object.keys(errs).length > 0) return;
 
@@ -162,6 +171,8 @@ export default function CreateTournamentPage() {
           allowedCity: registrationScope === 'city' ? allowedCity.trim() : '',
           startDate,
           maxParticipants: parsedMax,
+          entryFee: parsedEntryFee,
+          termsAndConditions: termsAndConditions.trim(),
           academy: effectiveAcademy || undefined
       };
 
@@ -415,7 +426,7 @@ export default function CreateTournamentPage() {
                    )}
               </div>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <Input 
                     label="Start Date" 
                     name="startDate"
@@ -433,6 +444,68 @@ export default function CreateTournamentPage() {
                     placeholder="16"
                     error={fieldErrors.maxParticipants}
                 />
+                <div>
+                  <Input
+                      label="Entry Fee (₹)"
+                      name="entryFee"
+                      value={entryFee}
+                      onChange={onChange}
+                      type="number"
+                      min={0}
+                      step="1"
+                      placeholder="0 (Free)"
+                      error={fieldErrors.entryFee}
+                  />
+                  <p className="mt-1 text-xs text-text-muted">Leave blank or 0 for free entry.</p>
+                </div>
+            </div>
+
+            {/* Terms & Conditions */}
+            <div className="space-y-2 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-sm font-medium text-text-muted">
+                  Terms &amp; Conditions (T&amp;C)
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        termsAndConditions: DEFAULT_TOURNAMENT_TERMS
+                      }))
+                    }
+                    className="px-2.5 py-1 rounded-md text-xs font-medium bg-primary/15 text-primary border border-primary/30 hover:bg-primary/25 transition-colors cursor-pointer"
+                  >
+                    Use Default T&amp;C
+                  </button>
+                  {termsAndConditions.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          termsAndConditions: ''
+                        }))
+                      }
+                      className="px-2.5 py-1 rounded-md text-xs font-medium bg-white/5 text-text-muted border border-white/10 hover:text-white hover:border-white/20 transition-colors cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+              <textarea
+                name="termsAndConditions"
+                rows={6}
+                value={termsAndConditions}
+                onChange={onChange}
+                placeholder="Enter tournament rules, reporting time, refund policy, dress code, etc. Click 'Use Default T&C' to load standard terms."
+                className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all placeholder-text-muted/50 resize-y leading-relaxed"
+              />
+              <p className="text-xs text-text-muted">
+                Default terms are pre-filled. You can edit or add your academy&apos;s own rules here — players will see and agree to these during registration.
+              </p>
             </div>
           </section>
 

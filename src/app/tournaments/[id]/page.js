@@ -329,6 +329,17 @@ export default function PublicTournamentPage() {
                         </div>
                     </div>
 
+                    {tournament.termsAndConditions?.trim() && (
+                        <Card className="p-5 sm:p-6 border-white/10">
+                            <h2 className="text-base sm:text-lg font-bold text-white mb-2">
+                                Terms &amp; Conditions
+                            </h2>
+                            <p className="text-xs sm:text-sm text-text-muted whitespace-pre-line leading-relaxed">
+                                {tournament.termsAndConditions}
+                            </p>
+                        </Card>
+                    )}
+
                     {/* Public View Tabs */}
                     <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
                         <button
