@@ -19,7 +19,9 @@ export const RESERVED_SLUGS = new Set([
     'gameplayer',
     'platform',
     '_next',
-    'favicon.ico'
+    'favicon.ico',
+    'robots.txt',
+    'sitemap.xml'
 ]);
 
 /**
