@@ -27,6 +27,7 @@ export default function TournamentRegisterPage() {
     const [partnerLookup, setPartnerLookup] = useState(null);
     const [submittedResult, setSubmittedResult] = useState(null);
     const [copiedInvite, setCopiedInvite] = useState(false);
+    const [acceptedTerms, setAcceptedTerms] = useState(false);
 
     const [formData, setFormData] = useState({
         teamName: '',
@@ -237,6 +238,9 @@ export default function TournamentRegisterPage() {
             } else if (partnerLookup?.alreadyRegistered) {
                 errs.partnerEmail = `Partner (${formData.partnerEmail.trim()}) is already registered in this tournament.`;
             }
+        }
+        if (tournament?.termsAndConditions?.trim() && !acceptedTerms) {
+            errs.acceptedTerms = 'Please accept the Tournament Terms & Conditions to continue.';
         }
         setFieldErrors(errs);
         if (Object.keys(errs).length > 0) return;
@@ -746,6 +750,34 @@ export default function TournamentRegisterPage() {
                                     <p className="mt-1 text-xs text-red-400">{fieldErrors.partnerDob}</p>
                                 )}
                             </div>
+                        )}
+                    </Card>
+                )}
+
+                {tournament.termsAndConditions?.trim() && (
+                    <Card className="p-5 sm:p-6 space-y-4 border-white/10">
+                        <h3 className="text-base font-semibold text-white">Terms &amp; Conditions</h3>
+                        <div className="max-h-52 overflow-y-auto rounded-lg bg-surface-highlight/60 border border-white/10 p-4 text-xs sm:text-sm text-text-muted whitespace-pre-line leading-relaxed">
+                            {tournament.termsAndConditions}
+                        </div>
+                        <label className="flex items-start gap-3 cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={acceptedTerms}
+                                onChange={(e) => {
+                                    setAcceptedTerms(e.target.checked);
+                                    if (fieldErrors.acceptedTerms) {
+                                        setFieldErrors((prev) => ({ ...prev, acceptedTerms: '' }));
+                                    }
+                                }}
+                                className="mt-1 h-4 w-4 rounded border-white/20 bg-surface-highlight text-primary focus:ring-primary cursor-pointer"
+                            />
+                            <span className="text-xs sm:text-sm text-white">
+                                I have read and agree to the Tournament Terms &amp; Conditions.
+                            </span>
+                        </label>
+                        {fieldErrors.acceptedTerms && (
+                            <p className="text-xs text-red-400">{fieldErrors.acceptedTerms}</p>
                         )}
                     </Card>
                 )}

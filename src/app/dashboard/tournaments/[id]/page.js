@@ -25,6 +25,17 @@ export default function TournamentOverviewPage() {
                     </Card>
                 </section>
 
+                {activeTournament.termsAndConditions?.trim() && (
+                    <section>
+                        <h2 className="text-xl font-bold text-white mb-4">Terms &amp; Conditions</h2>
+                        <Card className="p-6">
+                            <p className="text-sm text-text-muted leading-relaxed whitespace-pre-line">
+                                {activeTournament.termsAndConditions}
+                            </p>
+                        </Card>
+                    </section>
+                )}
+
                 <section>
                      <h2 className="text-xl font-bold text-white mb-4">Recent Activity</h2>
                      <Card className="p-6">
@@ -62,6 +73,12 @@ export default function TournamentOverviewPage() {
                         <div className="flex justify-between">
                             <span className="text-text-muted">Event</span>
                             <span className="text-white font-medium">{activeTournament.event || '-'}</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span className="text-text-muted">Entry Fee</span>
+                            <span className="text-primary font-semibold">
+                                {activeTournament.entryFee > 0 ? `₹${activeTournament.entryFee}` : 'Free'}
+                            </span>
                         </div>
                         <div className="flex justify-between">
                             <span className="text-text-muted">Check-in</span>

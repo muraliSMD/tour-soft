@@ -8,6 +8,7 @@ import useAuthStore from '@/store/useAuthStore';
 import useTournamentStore from '@/store/useTournamentStore';
 import { popup } from '@/store/usePopupStore';
 import { BADMINTON_AGE_CATEGORIES, isAgeRestrictedCategory } from '@/lib/tournamentAge';
+import { DEFAULT_TOURNAMENT_TERMS } from '@/lib/tournamentTerms';
 
 export default function TournamentSettingsPage() {
     const params = useParams();
@@ -116,7 +117,9 @@ function UpdateTournamentForm({ tournamentId }) {
         registrationScope: 'open',
         allowedCity: '',
         startDate: '',
-        maxParticipants: 16
+        maxParticipants: 16,
+        entryFee: 0,
+        termsAndConditions: ''
     });
     const [message, setMessage] = React.useState({ text: '', isError: false });
 
@@ -135,15 +138,20 @@ function UpdateTournamentForm({ tournamentId }) {
                 registrationScope: activeTournament.registrationScope || 'open',
                 allowedCity: activeTournament.allowedCity || '',
                 startDate: activeTournament.startDate || '',
-                maxParticipants: activeTournament.maxParticipants || 16
+                maxParticipants: activeTournament.maxParticipants || 16,
+                entryFee: activeTournament.entryFee ?? 0,
+                termsAndConditions: activeTournament.termsAndConditions || ''
             });
         }
     }, [activeTournament, tournamentId, getTournament]);
 
+    const parsedEntryFee = formData.entryFee === '' ? 0 : Number(formData.entryFee);
     const isValid =
         formData.title.trim().length > 0 &&
         Boolean(formData.format) &&
         Number(formData.maxParticipants) >= 2 &&
+        !Number.isNaN(parsedEntryFee) &&
+        parsedEntryFee >= 0 &&
         (formData.registrationScope !== 'city' || formData.allowedCity.trim().length > 0);
 
     const handleUpdate = async () => {
@@ -154,7 +162,9 @@ function UpdateTournamentForm({ tournamentId }) {
                 title: formData.title.trim(),
                 ageCutoffDate: isAgeRestrictedCategory(formData.ageCategory) && formData.ageCutoffDate ? formData.ageCutoffDate : null,
                 allowedCity: formData.registrationScope === 'city' ? formData.allowedCity.trim() : '',
-                maxParticipants: Number(formData.maxParticipants)
+                maxParticipants: Number(formData.maxParticipants),
+                entryFee: parsedEntryFee,
+                termsAndConditions: (formData.termsAndConditions || '').trim()
             });
             setMessage({ text: 'Settings updated successfully.', isError: false });
             setTimeout(() => setMessage({ text: '', isError: false }), 3000);
@@ -168,7 +178,7 @@ function UpdateTournamentForm({ tournamentId }) {
         <Card className="p-6">
             <h3 className="text-lg font-semibold text-white mb-4">Configuration</h3>
             
-            <div className="space-y-4 max-w-md">
+            <div className="space-y-4 max-w-2xl">
                 <div>
                     <label className="block text-sm font-medium text-text-muted mb-1.5">
                         Tournament Name
@@ -284,7 +294,7 @@ function UpdateTournamentForm({ tournamentId }) {
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                         <label className="block text-sm font-medium text-text-muted mb-1.5">
                             Start Date
@@ -308,6 +318,53 @@ function UpdateTournamentForm({ tournamentId }) {
                             className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
                         />
                     </div>
+                    <div>
+                        <label className="block text-sm font-medium text-text-muted mb-1.5">
+                            Entry Fee (₹)
+                        </label>
+                        <input
+                            type="number"
+                            min={0}
+                            step="1"
+                            value={formData.entryFee}
+                            onChange={(e) => setFormData({ ...formData, entryFee: e.target.value })}
+                            placeholder="0 (Free)"
+                            className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                        />
+                    </div>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-sm font-medium text-text-muted">
+                            Terms &amp; Conditions (T&amp;C)
+                        </label>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setFormData({ ...formData, termsAndConditions: DEFAULT_TOURNAMENT_TERMS })}
+                                className="px-2.5 py-1 rounded-md text-xs font-medium bg-primary/15 text-primary border border-primary/30 hover:bg-primary/25 transition-colors cursor-pointer"
+                            >
+                                Use Default T&amp;C
+                            </button>
+                            {formData.termsAndConditions?.trim().length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setFormData({ ...formData, termsAndConditions: '' })}
+                                    className="px-2.5 py-1 rounded-md text-xs font-medium bg-white/5 text-text-muted border border-white/10 hover:text-white hover:border-white/20 transition-colors cursor-pointer"
+                                >
+                                    Clear
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <textarea
+                        rows={6}
+                        value={formData.termsAndConditions}
+                        onChange={(e) => setFormData({ ...formData, termsAndConditions: e.target.value })}
+                        placeholder="Add tournament terms and conditions, or click 'Use Default T&C'..."
+                        className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none resize-y leading-relaxed"
+                    />
                 </div>
 
                 <div className="flex items-center gap-4 pt-4">

@@ -72,7 +72,9 @@ export async function POST(req) {
             ageCutoffDate = null,
             eligibilityCategory = 'Open',
             registrationScope = 'open',
-            allowedCity = ''
+            allowedCity = '',
+            entryFee = 0,
+            termsAndConditions = ''
         } = body;
 
         if (!title || !game || !format) {
@@ -102,6 +104,14 @@ export async function POST(req) {
         });
 
         const parsedCutoff = ageCutoffDate ? new Date(ageCutoffDate) : null;
+        const parsedEntryFee = entryFee === '' || entryFee === null || entryFee === undefined ? 0 : Number(entryFee);
+        if (Number.isNaN(parsedEntryFee) || parsedEntryFee < 0) {
+            return NextResponse.json(
+                { message: 'Entry fee must be a valid non-negative number' },
+                { status: 400 }
+            );
+        }
+        const cleanTerms = typeof termsAndConditions === 'string' ? termsAndConditions.trim() : '';
 
         const tournament = await Tournament.create({
             tenantId: tenantCtx.tenantId,
@@ -117,6 +127,8 @@ export async function POST(req) {
             eligibilityCategory: (typeof eligibilityCategory === 'string' && eligibilityCategory.trim()) ? eligibilityCategory.trim() : 'Open',
             registrationScope: safeScope,
             allowedCity: safeScope === 'city' ? cleanAllowedCity : '',
+            entryFee: parsedEntryFee,
+            termsAndConditions: cleanTerms,
             startDate,
             endDate
         });

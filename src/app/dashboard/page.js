@@ -2,11 +2,12 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Calendar, Trophy, UserCog, Building2, Users, ShieldCheck, ShieldOff, Tv } from 'lucide-react';
+import { Plus, Calendar, Trophy, UserCog, Building2, Users, ShieldCheck, ShieldOff } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import AcademyTenantStatusModal from '@/components/academy/AcademyTenantStatusModal';
 import OwnerLivePresenceCards from '@/components/dashboard/OwnerLivePresenceCards';
+import AdminAnalyticsDashboard from '@/components/dashboard/AdminAnalyticsDashboard';
 import useTournamentStore from '@/store/useTournamentStore';
 import useMatchStore from '@/store/useMatchStore';
 import useAuthStore from '@/store/useAuthStore';
@@ -346,60 +347,13 @@ export default function DashboardPage() {
     // --- ADMIN VIEW ---
     if (user?.role === 'admin') {
         return (
-            <div className="space-y-8">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                     <div>
-                        <h1 className="text-xl sm:text-2xl font-bold text-white">Admin Dashboard</h1>
-                        <p className="text-sm text-text-muted">Manage your Academies</p>
-                     </div>
-                     <Link href={to('/live-tv')} target="_blank" rel="noopener noreferrer">
-                        <Button size="sm" className="bg-red-600 hover:bg-red-500 text-white border-0">
-                            <Tv className="w-4 h-4 mr-1.5" />
-                            Live TV Broadcast
-                        </Button>
-                     </Link>
-                </div>
-
-                {academies.length === 0 ? (
-                     <Card className="p-12 text-center">
-                        <p className="text-text-muted mb-4">You are not associated with any academies yet.</p>
-                    </Card>
-                ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {academies.map((academy) => (
-                        <Link key={academy._id} href={`/dashboard/academies/${academy.slug || academy._id}`}>
-                            <Card className="p-6 hover:border-primary/30 transition-all cursor-pointer group h-full flex flex-col">
-                                <div className="flex items-center gap-4 mb-4">
-                                    {academy.logo && academy.logo !== 'no-photo.jpg' ? (
-                                        <img src={academy.logo} alt={academy.name} className="h-14 w-14 rounded-xl object-cover border border-white/10" />
-                                    ) : (
-                                        <div className="h-14 w-14 rounded-xl bg-surface-highlight flex items-center justify-center text-xl font-bold text-primary border border-white/5">
-                                            {academy.name.charAt(0).toUpperCase()}
-                                        </div>
-                                    )}
-                                    <div>
-                                        <h3 className="text-lg font-bold text-white group-hover:text-primary transition-colors line-clamp-1">
-                                            {academy.name}
-                                        </h3>
-                                        <p className="text-xs text-text-muted uppercase tracking-wider">{academy.location?.city || 'No Location'}</p>
-                                    </div>
-                                </div>
-                                <div className="space-y-2 text-sm text-text-muted flex-1">
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-4 h-4 opacity-50">🏆</span>
-                                        {academy.sports && academy.sports.length > 0 ? academy.sports.join(', ') : 'Badminton'}
-                                    </div>
-                                </div>
-                                <div className="mt-6 pt-4 border-t border-white/5 flex justify-between items-center">
-                                    <span className="text-xs font-medium text-text-muted group-hover:text-white transition-colors">Manage Academy</span>
-                                    <span className="text-primary group-hover:translate-x-1 transition-transform">→</span>
-                                </div>
-                            </Card>
-                        </Link>
-                    ))}
-                </div>
-                )}
-            </div>
+            <AdminAnalyticsDashboard
+                user={user}
+                academies={academies}
+                tournaments={tournaments}
+                matches={matches}
+                to={to}
+            />
         );
     }
     return (
