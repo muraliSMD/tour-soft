@@ -8,6 +8,7 @@ import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
+import DatePicker from '@/components/ui/DatePicker';
 import api from '@/lib/axios';
 
 function ContactFormContent() {
@@ -250,12 +251,11 @@ function ContactFormContent() {
                         <label className="flex items-center gap-1.5 text-sm font-medium text-text-muted mb-1">
                             <Calendar size={14} /> Preferred Demo Date
                         </label>
-                        <input
-                            type="date"
+                        <DatePicker
                             name="preferredDate"
                             value={form.preferredDate}
                             onChange={handleChange}
-                            className="w-full bg-background border border-white/10 rounded-lg px-3.5 py-2.5 text-white focus:outline-none focus:border-primary/60"
+                            placeholder="Select preferred date"
                         />
                     </div>
                 </div>

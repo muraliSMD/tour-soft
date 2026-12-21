@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { Building2, Calendar, Users, Award, UserCheck, Mail, Copy, Check, MessageCircle, ExternalLink } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
+import DatePicker from '@/components/ui/DatePicker';
 import Loader from '@/components/ui/Loader';
 import api from '@/lib/axios';
 import useRegistrationStore from '@/store/useRegistrationStore';
@@ -581,14 +582,13 @@ export default function TournamentRegisterPage() {
                                 Date of Birth * <span className="text-xs text-purple-300">(Required for {tournament.ageCategory})</span>
                             </label>
                             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                                <input
-                                    type="date"
+                                <DatePicker
                                     value={formData.player1Dob}
                                     onChange={(e) => handleChange('player1Dob', e.target.value)}
                                     max={new Date().toISOString().split('T')[0]}
-                                    className={`w-full sm:max-w-xs bg-surface-highlight border rounded-lg px-4 py-2.5 text-white focus:outline-none ${
-                                        fieldErrors.player1Dob ? 'border-red-500' : 'border-white/10 focus:border-primary'
-                                    }`}
+                                    placeholder="Select date of birth"
+                                    error={fieldErrors.player1Dob ? ' ' : ''}
+                                    className="sm:max-w-xs"
                                 />
                                 {formData.player1Dob && (
                                     <span className="text-xs text-text-muted">
@@ -731,14 +731,13 @@ export default function TournamentRegisterPage() {
                                     Partner Date of Birth * <span className="text-xs text-purple-300">(Required for {tournament.ageCategory})</span>
                                 </label>
                                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                                    <input
-                                        type="date"
+                                    <DatePicker
                                         value={formData.partnerDob}
                                         onChange={(e) => handleChange('partnerDob', e.target.value)}
                                         max={new Date().toISOString().split('T')[0]}
-                                        className={`w-full sm:max-w-xs bg-surface-highlight border rounded-lg px-3.5 py-2.5 text-white text-sm focus:outline-none ${
-                                            fieldErrors.partnerDob ? 'border-red-500' : 'border-white/10 focus:border-primary'
-                                        }`}
+                                        placeholder="Select partner DOB"
+                                        error={fieldErrors.partnerDob ? ' ' : ''}
+                                        className="sm:max-w-xs"
                                     />
                                     {formData.partnerDob && (
                                         <span className="text-xs text-text-muted">

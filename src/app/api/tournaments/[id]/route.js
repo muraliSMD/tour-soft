@@ -10,6 +10,7 @@ import { findTournamentByIdOrSlug, generateUniqueTournamentSlug } from '@/lib/to
 
 // Ensure models are registered
 import '@/models/Academy'; // Ensure Academy model is registered for populate
+import '@/models/User'; // Ensure User model is registered for populate
 
 export async function GET(req, { params }) {
     try {
@@ -19,7 +20,9 @@ export async function GET(req, { params }) {
         
         const { id } = await params;
 
-        const tournament = await findTournamentByIdOrSlug(Tournament, id, { populate: 'academy' });
+        const tournament = await findTournamentByIdOrSlug(Tournament, id, {
+            populate: ['academy', { path: 'user', select: 'name role' }]
+        });
 
         if (!tournament) {
             return NextResponse.json({ success: false, message: 'Tournament not found' }, { status: 404 });
@@ -124,7 +127,9 @@ export async function PUT(req, { params }) {
         tournament = await Tournament.findByIdAndUpdate(tournament._id, updateData, {
             new: true,
             runValidators: true
-        }).populate('academy');
+        })
+            .populate('academy')
+            .populate('user', 'name role');
 
         emitLiveUpdate({ type: 'tournament-updated', tournamentId: String(tournament._id) });
 

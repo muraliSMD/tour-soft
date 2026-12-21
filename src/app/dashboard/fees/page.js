@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
+import DatePicker from '@/components/ui/DatePicker';
 import Loader from '@/components/ui/Loader';
 import api from '@/lib/axios';
 import { popup } from '@/store/usePopupStore';
@@ -380,12 +381,15 @@ export default function FeesManagementPage() {
                         >
                             <ChevronLeft className="w-4 h-4" />
                         </button>
-                        <input
-                            type="month"
-                            value={month}
-                            onChange={(e) => e.target.value && setMonth(e.target.value)}
-                            className="bg-transparent text-white text-sm font-semibold px-2 focus:outline-none"
-                        />
+                        <div className="w-44">
+                            <DatePicker
+                                mode="month"
+                                value={month}
+                                onChange={(e) => e.target.value && setMonth(e.target.value)}
+                                required
+                                compact
+                            />
+                        </div>
                         <button
                             type="button"
                             onClick={() => setMonth((m) => shiftMonth(m, 1))}

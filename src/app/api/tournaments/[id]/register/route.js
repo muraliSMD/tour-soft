@@ -314,6 +314,22 @@ export async function POST(req, { params }) {
                     }
 
                     try {
+                        const headerOrigin = req.headers.get('origin');
+                        const forwardedHost = req.headers.get('x-forwarded-host') || req.headers.get('host');
+                        const forwardedProto = req.headers.get('x-forwarded-proto') || (forwardedHost?.includes('localhost') ? 'http' : 'https');
+                        let requestOrigin = '';
+                        if (headerOrigin && /^https?:\/\//i.test(headerOrigin)) {
+                            requestOrigin = headerOrigin;
+                        } else if (forwardedHost) {
+                            requestOrigin = `${forwardedProto}://${forwardedHost}`;
+                        } else {
+                            try {
+                                requestOrigin = new URL(req.url).origin;
+                            } catch {
+                                requestOrigin = '';
+                            }
+                        }
+
                         const mailRes = await sendPartnerRegistrationEmail({
                             to: member.email,
                             partnerName: member.name,
@@ -322,7 +338,8 @@ export async function POST(req, { params }) {
                             tournamentTitle: tournament.title,
                             tournamentSlug: tKey,
                             startDate: tournament.startDate,
-                            hasAccount: Boolean(existingMemberUser)
+                            hasAccount: Boolean(existingMemberUser),
+                            appBaseUrl: requestOrigin
                         });
                         emailSent = Boolean(mailRes?.sent);
                         actionUrl = mailRes?.actionUrl || '';

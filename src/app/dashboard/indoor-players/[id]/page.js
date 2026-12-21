@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
+import DatePicker from '@/components/ui/DatePicker';
 import useMemberStore from '@/store/useMemberStore';
 import api from '@/lib/axios';
 import { getBatchLabel } from '@/lib/batches';
@@ -253,12 +254,12 @@ export default function MemberProfilePage() {
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
                                     <label className="text-xs text-text-muted block mb-1">Month</label>
-                                    <input 
-                                        type="month" 
+                                    <DatePicker
+                                        mode="month"
                                         value={feeMonth}
-                                        onChange={e => setFeeMonth(e.target.value)}
-                                        className="w-full bg-surface border border-white/10 rounded px-2.5 py-1.5 text-white text-sm"
+                                        onChange={e => e.target.value && setFeeMonth(e.target.value)}
                                         required
+                                        compact
                                     />
                                 </div>
                                 <div>

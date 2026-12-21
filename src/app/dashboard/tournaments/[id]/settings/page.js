@@ -4,6 +4,7 @@ import React from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
+import DatePicker from '@/components/ui/DatePicker';
 import useAuthStore from '@/store/useAuthStore';
 import useTournamentStore from '@/store/useTournamentStore';
 import { popup } from '@/store/usePopupStore';
@@ -249,11 +250,10 @@ function UpdateTournamentForm({ tournamentId }) {
                     <label className="block text-sm font-medium text-text-muted mb-1.5">
                       Age Cutoff Date (Optional)
                     </label>
-                    <input
-                      type="date"
+                    <DatePicker
                       value={formData.ageCutoffDate}
                       onChange={(e) => setFormData({ ...formData, ageCutoffDate: e.target.value })}
-                      className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                      placeholder="Select cutoff date"
                     />
                   </div>
                 )}
@@ -299,11 +299,10 @@ function UpdateTournamentForm({ tournamentId }) {
                         <label className="block text-sm font-medium text-text-muted mb-1.5">
                             Start Date
                         </label>
-                        <input 
-                            type="date"
+                        <DatePicker
                             value={formData.startDate ? new Date(formData.startDate).toISOString().split('T')[0] : ''}
                             onChange={(e) => setFormData({...formData, startDate: e.target.value})}
-                            className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                            placeholder="Select start date"
                         />
                     </div>
                      <div>

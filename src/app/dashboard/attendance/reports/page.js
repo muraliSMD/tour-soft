@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import DatePicker from '@/components/ui/DatePicker';
 import {
     Calendar,
     ChevronLeft,
@@ -391,13 +392,13 @@ export default function AttendanceReportsPage() {
                     >
                         <ChevronLeft size={18} />
                     </button>
-                    <div className="relative flex-1 sm:flex-initial">
-                        <Calendar size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary pointer-events-none" />
-                        <input
-                            type="month"
+                    <div className="flex-1 sm:flex-initial sm:w-48">
+                        <DatePicker
+                            mode="month"
                             value={month}
-                            onChange={e => setMonth(e.target.value)}
-                            className="w-full sm:w-44 bg-background border border-white/10 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:border-primary/50"
+                            onChange={e => e.target.value && setMonth(e.target.value)}
+                            required
+                            compact
                         />
                     </div>
                     <button

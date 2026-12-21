@@ -1,4 +1,7 @@
+"use client";
+
 import React from 'react';
+import DatePicker from '@/components/ui/DatePicker';
 
 const Input = ({
   label,
@@ -8,8 +11,21 @@ const Input = ({
   success = false,
   successMessage = '',
   helperText = '',
+  type,
   ...props
 }) => {
+  if (type === 'date' || type === 'month') {
+    return (
+      <DatePicker
+        mode={type}
+        label={label}
+        error={error}
+        helperText={helperText}
+        className={className}
+        {...props}
+      />
+    );
+  }
   const stateBorderClass = error
     ? 'border-red-500/70 border-b-2 border-b-red-500 focus:ring-red-500/30 focus:border-red-500'
     : success
@@ -25,6 +41,7 @@ const Input = ({
       )}
       <div className="relative">
         <input
+          type={type}
           className={`
             w-full bg-surface-highlight border rounded-xl sm:rounded-lg px-3 py-2 sm:px-4 sm:py-2.5 text-sm text-white placeholder-text-muted/50
             focus:outline-none focus:ring-2 transition-all
