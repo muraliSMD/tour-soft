@@ -67,12 +67,6 @@ export async function computePlayerMatchStats(profile, userId = null) {
             'teamMembers.email': { $regex: new RegExp(`^${escapeRegex(playerEmail)}$`, 'i') }
         });
     }
-    // Only fall back to name matching for legacy profiles that have neither email nor user ID
-    if (regQuery.length === 0 && playerName) {
-        regQuery.push({
-            'teamMembers.name': { $regex: new RegExp(`^${escapeRegex(playerName)}$`, 'i') }
-        });
-    }
 
     const registrations = regQuery.length > 0
         ? await Registration.find({
@@ -114,13 +108,6 @@ export async function computePlayerMatchStats(profile, userId = null) {
         }
     }
 
-    // Only use raw playerName fallback for legacy profiles with no email/user ID
-    const allowNameFallback = !playerEmail && !effectiveUserId && Boolean(playerName);
-    if (allowNameFallback && !seenTeamNames.has(normPlayerName)) {
-        seenTeamNames.add(normPlayerName);
-        teamNameRegexes.push(new RegExp(`^${escapeRegex(playerName)}$`, 'i'));
-    }
-
     const tournamentIds = Array.from(tournamentIdSet);
 
     const matches = tournamentIds.length > 0 && teamNameRegexes.length > 0
@@ -158,8 +145,8 @@ export async function computePlayerMatchStats(profile, userId = null) {
         const team1Info = regLookup.get(`${tId}::${t1Norm}`) || null;
         const team2Info = regLookup.get(`${tId}::${t2Norm}`) || null;
 
-        const isTeam1 = Boolean(team1Info) || (allowNameFallback && t1Norm === normPlayerName);
-        const isTeam2 = Boolean(team2Info) || (allowNameFallback && t2Norm === normPlayerName);
+        const isTeam1 = Boolean(team1Info);
+        const isTeam2 = Boolean(team2Info);
         const matchedInfo = isTeam1 ? team1Info : (isTeam2 ? team2Info : null);
 
         let result = 'pending';

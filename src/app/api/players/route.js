@@ -56,17 +56,11 @@ async function syncPlayersCollection() {
 function computeStatsForPlayer(player, registrations, matches) {
     const playerUserId = player.user?.toString();
     const playerEmail = player.email?.trim().toLowerCase();
-    const playerName = player.name?.trim().toLowerCase();
-    const allowNameFallback = !playerEmail && !playerUserId && Boolean(playerName);
 
-    // Find registrations belonging to this player strictly by unique email / userId
+    // Find registrations belonging to this player strictly by unique email / userId (never by name)
     const playerRegs = registrations.filter((reg) => {
         if (playerUserId && reg.user?.toString() === playerUserId) return true;
         if (playerEmail && reg.teamMembers?.some(tm => tm.email?.trim().toLowerCase() === playerEmail)) return true;
-        if (allowNameFallback) {
-            if (reg.teamMembers?.some(tm => tm.name?.trim().toLowerCase() === playerName)) return true;
-            if (reg.teamName?.trim().toLowerCase() === playerName) return true;
-        }
         return false;
     });
 
@@ -87,8 +81,8 @@ function computeStatsForPlayer(player, registrations, matches) {
         const t2Name = m.team2?.name?.trim().toLowerCase();
         if (t1Name === 'bye' || t2Name === 'bye') continue;
 
-        const isTeam1 = teamKeySet.has(`${tId}::${t1Name}`) || (allowNameFallback && t1Name === playerName);
-        const isTeam2 = teamKeySet.has(`${tId}::${t2Name}`) || (allowNameFallback && t2Name === playerName);
+        const isTeam1 = teamKeySet.has(`${tId}::${t1Name}`);
+        const isTeam2 = teamKeySet.has(`${tId}::${t2Name}`);
 
         if (isTeam1 || isTeam2) {
             played++;

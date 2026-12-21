@@ -197,8 +197,14 @@ export default function LoginPage() {
             />
         </div>
 
-        <Button className="w-full mt-2" disabled={isLoading}>
-            {isLoading ? <Loader size="small" /> : 'Sign In'}
+        <Button type="submit" className="w-full h-11 mt-2" disabled={isLoading || Boolean(user)}>
+            {isLoading ? (
+                <Loader size="small" text="Signing in..." />
+            ) : user ? (
+                <Loader size="small" text="Redirecting..." />
+            ) : (
+                'Sign In'
+            )}
         </Button>
       </form>
 
