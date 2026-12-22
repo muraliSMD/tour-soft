@@ -16,6 +16,16 @@ export async function PUT(req, { params }) {
         const registration = await Registration.findById(id);
         assertTenantAccess(registration, tenantCtx);
 
+        const pendingPartner = (registration.teamMembers || []).find((m) => m.inviteStatus === 'pending');
+        if (pendingPartner) {
+            return NextResponse.json(
+                {
+                    message: `Cannot approve yet — waiting for ${pendingPartner.name} to accept the partner invite.`
+                },
+                { status: 400 }
+            );
+        }
+
         registration.status = 'approved';
         await registration.save();
         return NextResponse.json(registration);

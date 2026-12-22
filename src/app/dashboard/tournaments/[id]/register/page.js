@@ -64,7 +64,7 @@ export default function TournamentRegisterPage() {
             try {
                 const [tourRes, playersRes] = await Promise.all([
                     fetch(`/api/public/tournaments/${params.id}`, { cache: 'no-store' }),
-                    api.get('/players').catch(() => ({ data: { data: [] } }))
+                    api.get(`/tournaments/${params.id}/eligible-players`).catch(() => ({ data: { data: [] } }))
                 ]);
                 const tourData = await tourRes.json();
                 if (!tourRes.ok) {
@@ -137,18 +137,24 @@ export default function TournamentRegisterPage() {
     }, [isPartnerEvent, params.id, formData.partnerEmail, user?.name]);
 
     const selectablePartners = useMemo(() => {
-        const myEmail = (user?.email || '').toLowerCase();
+        const myEmail = (user?.email || '').trim().toLowerCase();
+        const myUserId = user?._id ? String(user._id) : '';
         return directoryPlayers.filter((p) => {
             if (!p?.name) return false;
-            if (myEmail && p.email?.toLowerCase() === myEmail) return false;
+            if (p.alreadyRegistered) return false;
+            if (myEmail && p.email?.trim().toLowerCase() === myEmail) return false;
+            if (myUserId && (String(p.userId || '') === myUserId || String(p.user || '') === myUserId)) return false;
             return true;
         });
     }, [directoryPlayers, user]);
 
     const myRankingPoints = useMemo(() => {
-        const myEmail = (user?.email || '').toLowerCase();
+        const myEmail = (user?.email || '').trim().toLowerCase();
+        const myUserId = user?._id ? String(user._id) : '';
         const me = directoryPlayers.find(
-            (p) => (myEmail && p.email?.toLowerCase() === myEmail) || (user?._id && p.user === user._id)
+            (p) =>
+                (myEmail && p.email?.trim().toLowerCase() === myEmail) ||
+                (myUserId && (String(p.userId || '') === myUserId || String(p.user || '') === myUserId))
         );
         return me?.rankingPoints || 0;
     }, [directoryPlayers, user]);
@@ -168,7 +174,7 @@ export default function TournamentRegisterPage() {
     const handleSelectRegisteredPartner = (playerId) => {
         if (!playerId) return;
         const picked = selectablePartners.find((p) => p._id === playerId);
-        if (!picked) return;
+        if (!picked || picked.alreadyRegistered || picked.scheduleConflict) return;
         setFormData((prev) => ({
             ...prev,
             partnerName: picked.name || '',
@@ -240,6 +246,8 @@ export default function TournamentRegisterPage() {
                 errs.partnerEmail = 'Partner email must be different from your own email.';
             } else if (partnerLookup?.alreadyRegistered) {
                 errs.partnerEmail = `Partner (${formData.partnerEmail.trim()}) is already registered in this tournament.`;
+            } else if (partnerLookup?.scheduleConflict) {
+                errs.partnerEmail = `Partner is already registered in "${partnerLookup.scheduleConflict.tournamentTitle}" on ${partnerLookup.scheduleConflict.dateLabel}.`;
             }
         }
         if (tournament?.termsAndConditions?.trim() && !acceptedTerms) {
@@ -645,11 +653,17 @@ export default function TournamentRegisterPage() {
                                     className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-white focus:outline-none focus:border-primary"
                                 >
                                     <option value="">-- Choose a registered player or type below --</option>
-                                    {selectablePartners.map((p) => (
-                                        <option key={p._id} value={p._id}>
-                                            {p.name}{p.email ? ` (${p.email})` : ''} — {p.rank ? `#${p.rank} · ` : ''}{(p.rankingPoints || 0).toLocaleString()} pts
-                                        </option>
-                                    ))}
+                                    {selectablePartners.map((p) => {
+                                        const unavailable = Boolean(p.scheduleConflict);
+                                        const statusTag = p.scheduleConflict
+                                            ? ` — Playing another tournament (${p.scheduleConflict.tournamentTitle})`
+                                            : '';
+                                        return (
+                                            <option key={p._id} value={p._id} disabled={unavailable}>
+                                                {p.name}{p.email ? ` (${p.email})` : ''} — {p.rank ? `#${p.rank} · ` : ''}{(p.rankingPoints || 0).toLocaleString()} pts{statusTag}
+                                            </option>
+                                        );
+                                    })}
                                 </select>
                             </div>
                         )}
@@ -696,7 +710,7 @@ export default function TournamentRegisterPage() {
                                 )}
                                 {!fieldErrors.partnerEmail && partnerLookup?.email === formData.partnerEmail.trim().toLowerCase() && (
                                     <p className={`mt-1 text-[11px] font-medium ${
-                                        partnerLookup.alreadyRegistered || partnerLookup.isSelf
+                                        partnerLookup.alreadyRegistered || partnerLookup.isSelf || partnerLookup.scheduleConflict
                                             ? 'text-red-400'
                                             : partnerLookup.hasAccount
                                             ? 'text-green-400'
@@ -706,6 +720,8 @@ export default function TournamentRegisterPage() {
                                             ? 'You cannot enter your own email as your partner.'
                                             : partnerLookup.alreadyRegistered
                                             ? 'This player is already registered in this tournament.'
+                                            : partnerLookup.scheduleConflict
+                                            ? `Playing another tournament ("${partnerLookup.scheduleConflict.tournamentTitle}" on ${partnerLookup.scheduleConflict.dateLabel}).`
                                             : partnerLookup.hasAccount
                                             ? 'Account found — we will notify them by email & in-app notification.'
                                             : 'No account yet — we will email them a signup invite using this address.'}

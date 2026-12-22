@@ -63,6 +63,16 @@ const registrationScopes = [
   }
 ];
 
+const TIME_SLOTS = Array.from({ length: 37 }, (_, idx) => {
+  const totalMins = 5 * 60 + idx * 30; // 05:00 to 23:00
+  const h24 = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  const value = `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return { value, label: `${h12}:${String(m).padStart(2, '0')} ${period}` };
+});
+
 export default function CreateTournamentPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -82,6 +92,8 @@ export default function CreateTournamentPage() {
       registrationScope: 'open',
       allowedCity: '',
       startDate: '',
+      startTime: '09:00',
+      endTime: '18:00',
       maxParticipants: 16,
       entryFee: '',
       termsAndConditions: DEFAULT_TOURNAMENT_TERMS,
@@ -101,6 +113,8 @@ export default function CreateTournamentPage() {
       registrationScope,
       allowedCity,
       startDate,
+      startTime,
+      endTime,
       maxParticipants,
       entryFee,
       termsAndConditions,
@@ -157,6 +171,9 @@ export default function CreateTournamentPage() {
       if (Number.isNaN(parsedEntryFee) || parsedEntryFee < 0) {
           errs.entryFee = 'Entry fee must be 0 or a positive amount.';
       }
+      if (startTime && endTime && endTime <= startTime) {
+          errs.endTime = 'End time must be after start time.';
+      }
       setFieldErrors(errs);
       if (Object.keys(errs).length > 0) return;
 
@@ -171,6 +188,8 @@ export default function CreateTournamentPage() {
           registrationScope,
           allowedCity: registrationScope === 'city' ? allowedCity.trim() : '',
           startDate,
+          startTime,
+          endTime,
           maxParticipants: parsedMax,
           entryFee: parsedEntryFee,
           termsAndConditions: termsAndConditions.trim(),
@@ -434,6 +453,49 @@ export default function CreateTournamentPage() {
                     onChange={onChange}
                     placeholder="Select start date"
                 />
+                <div>
+                    <label className="block text-sm font-medium text-text-muted mb-1.5">
+                        Start Time
+                    </label>
+                    <select
+                        name="startTime"
+                        value={startTime}
+                        onChange={onChange}
+                        className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                    >
+                        <option value="">All Day (No specific time)</option>
+                        {TIME_SLOTS.map((slot) => (
+                            <option key={slot.value} value={slot.value}>{slot.label}</option>
+                        ))}
+                    </select>
+                </div>
+                <div>
+                    <label className="block text-sm font-medium text-text-muted mb-1.5">
+                        End Time
+                    </label>
+                    <select
+                        name="endTime"
+                        value={endTime}
+                        onChange={onChange}
+                        disabled={!startTime}
+                        className={`w-full bg-surface-highlight border rounded-lg px-4 py-2.5 text-sm text-white focus:ring-2 outline-none disabled:opacity-50 ${
+                            fieldErrors.endTime
+                                ? 'border-red-500 focus:ring-red-500/40'
+                                : 'border-white/10 focus:ring-primary focus:border-transparent'
+                        }`}
+                    >
+                        <option value="">Default (+3 hrs)</option>
+                        {TIME_SLOTS.map((slot) => (
+                            <option key={slot.value} value={slot.value}>{slot.label}</option>
+                        ))}
+                    </select>
+                    {fieldErrors.endTime && (
+                        <p className="mt-1 text-xs text-red-400">{fieldErrors.endTime}</p>
+                    )}
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                  <Input 
                     label="Max Teams" 
                     name="maxParticipants"

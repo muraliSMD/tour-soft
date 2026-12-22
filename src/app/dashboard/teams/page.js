@@ -300,7 +300,7 @@ export default function TeamsPage() {
                                         <h3 className="text-lg font-bold text-white truncate">{team.teamName}</h3>
                                         {team.tournament ? (
                                             <Link
-                                                href={`/dashboard/tournaments/${team.tournament._id}`}
+                                                href={`/dashboard/tournaments/${team.tournament.slug || team.tournament._id}`}
                                                 className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline mt-0.5"
                                             >
                                                 <Trophy size={13} />

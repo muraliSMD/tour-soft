@@ -58,6 +58,8 @@ export async function PUT(req, { params }) {
             maxParticipants,
             startDate,
             endDate,
+            startTime,
+            endTime,
             status,
             ageCategory,
             ageCutoffDate,
@@ -79,6 +81,20 @@ export async function PUT(req, { params }) {
         if (maxParticipants) updateData.maxParticipants = maxParticipants;
         if (startDate) updateData.startDate = startDate;
         if (endDate) updateData.endDate = endDate;
+        if (startTime !== undefined) {
+            const cleanStart = typeof startTime === 'string' ? startTime.trim() : '';
+            if (cleanStart && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(cleanStart)) {
+                return NextResponse.json({ message: 'Invalid start time format (expected HH:MM)' }, { status: 400 });
+            }
+            updateData.startTime = cleanStart;
+        }
+        if (endTime !== undefined) {
+            const cleanEnd = typeof endTime === 'string' ? endTime.trim() : '';
+            if (cleanEnd && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(cleanEnd)) {
+                return NextResponse.json({ message: 'Invalid end time format (expected HH:MM)' }, { status: 400 });
+            }
+            updateData.endTime = cleanEnd;
+        }
         if (status) updateData.status = status;
         if (ageCategory !== undefined) {
             updateData.ageCategory = String(ageCategory).trim() || 'Open Age';

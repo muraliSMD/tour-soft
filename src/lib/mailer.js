@@ -182,7 +182,7 @@ export async function sendPartnerRegistrationEmail({
         cleanEnv(process.env.NEXT_PUBLIC_APP_URL) ||
         'http://localhost:3000';
     const base = resolvedBase.replace(/\/+$/, '');
-    const targetPath = `/dashboard/player/${tournamentSlug}`;
+    const targetPath = '/dashboard/player';
     const actionUrl = hasAccount
         ? `${base}/login?email=${encodeURIComponent(to)}&redirect=${encodeURIComponent(targetPath)}`
         : `${base}/signup?email=${encodeURIComponent(to)}&name=${encodeURIComponent(partnerName || '')}&redirect=${encodeURIComponent(targetPath)}`;
@@ -254,4 +254,70 @@ export async function sendPartnerRegistrationEmail({
         console.log(`\n[Play Nexa Partner Invite] To: ${to} | HasAccount: ${hasAccount} | Link: ${actionUrl}\n`);
     }
     return { ...result, actionUrl };
+}
+
+export async function sendPlayerAccountInviteEmail({
+    to,
+    playerName = '',
+    academyName = 'Play Nexa Academy',
+    tournamentTitle = 'Tournament',
+    tournamentSlug = '',
+    startDate = null,
+    appBaseUrl = ''
+}) {
+    const resolvedBase =
+        cleanEnv(appBaseUrl) ||
+        cleanEnv(process.env.NEXT_PUBLIC_APP_URL) ||
+        'http://localhost:3000';
+    const base = resolvedBase.replace(/\/+$/, '');
+    const targetPath = '/dashboard/player';
+    const inviteUrl = `${base}/signup?email=${encodeURIComponent(to)}${playerName ? `&name=${encodeURIComponent(playerName)}` : ''}&redirect=${encodeURIComponent(targetPath)}`;
+
+    const safeName = String(playerName || 'Player').replace(/[<>]/g, '');
+    const safeAcademy = String(academyName || 'Play Nexa Academy').replace(/[<>]/g, '');
+    const safeTourney = String(tournamentTitle || 'Tournament').replace(/[<>]/g, '');
+    const formattedDate = startDate ? new Date(startDate).toLocaleDateString('en-IN') : 'Upcoming';
+
+    const subject = `You're invited to join ${tournamentTitle} on Play Nexa`;
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Your Play Nexa Player Account</title>
+</head>
+<body style="margin:0; padding:24px 16px; background-color:#f4f5f7; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1f2937;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px; margin:0 auto; background-color:#ffffff; border:1px solid #e5e7eb; border-radius:12px;">
+    <tr>
+      <td style="padding:32px;">
+        <p style="margin:0 0 12px; font-size:18px; font-weight:700; color:#111827;">Play Nexa</p>
+        <h1 style="margin:0 0 16px; font-size:20px; font-weight:700; color:#111827;">Create Your Player Account</h1>
+        <p style="margin:0 0 14px; font-size:14px; line-height:1.6; color:#374151;">
+          Hi ${safeName},
+        </p>
+        <p style="margin:0 0 20px; font-size:14px; line-height:1.6; color:#374151;">
+          <strong>${safeAcademy}</strong> invited you to participate in <strong>${safeTourney}</strong> (${formattedDate}). Please create your free Play Nexa player account using this email (<strong>${to}</strong>) so the organizer can add you to a tournament team and your match stats &amp; rankings are tracked automatically.
+        </p>
+        <div style="margin:0 0 24px;">
+          <a href="${inviteUrl}" style="display:inline-block; padding:12px 22px; background-color:#111827; color:#ffffff; text-decoration:none; font-size:14px; font-weight:700; border-radius:8px;">
+            Create Player Account
+          </a>
+        </div>
+        <p style="margin:0; font-size:12px; line-height:1.5; color:#6b7280; word-break:break-all;">
+          Or open this link directly: <a href="${inviteUrl}" style="color:#2563eb;">${inviteUrl}</a>
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+    const text = `Hi ${playerName || 'Player'},\n\n${academyName} invited you to participate in ${tournamentTitle} (${formattedDate}) on Play Nexa.\n\nCreate your player account using this email (${to}) so you can be added to the tournament team:\n${inviteUrl}`;
+
+    const result = await sendEmail({ to, subject, html, text });
+    if (!result.sent) {
+        console.log(`\n[Play Nexa Player Account Invite] To: ${to} | Link: ${inviteUrl}\n`);
+    }
+    return { ...result, inviteUrl };
 }

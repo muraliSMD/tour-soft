@@ -16,16 +16,7 @@ import { getDashboardBase } from '@/lib/routes';
 export default function SignupPage() {
   const router = useRouter();
   const { register, setAuthUser, isLoading, isError, message, user, activeTenantSlug } = useAuthStore();
-  const [redirectUrl] = useState(() => {
-      if (typeof window !== 'undefined') {
-          const params = new URLSearchParams(window.location.search);
-          const redirect = params.get('redirect');
-          if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) {
-              return redirect;
-          }
-      }
-      return null;
-  });
+  const [redirectUrl, setRedirectUrl] = useState(null);
 
   const [formData, setFormData] = useState({
       name: '',
@@ -58,16 +49,20 @@ export default function SignupPage() {
       const params = new URLSearchParams(window.location.search);
       const prefillEmail = (params.get('email') || '').trim();
       const prefillName = (params.get('name') || '').trim();
-      if (!prefillEmail && !prefillName) return;
+      const redirect = params.get('redirect');
+      const safeRedirect = redirect && redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : null;
 
       let active = true;
       Promise.resolve().then(() => {
           if (!active) return;
-          setFormData((prev) => ({
-              ...prev,
-              email: prev.email || prefillEmail,
-              name: prev.name || prefillName
-          }));
+          if (safeRedirect) setRedirectUrl(safeRedirect);
+          if (prefillEmail || prefillName) {
+              setFormData((prev) => ({
+                  ...prev,
+                  email: prev.email || prefillEmail,
+                  name: prev.name || prefillName
+              }));
+          }
       });
       return () => { active = false; };
   }, []);
@@ -441,11 +436,9 @@ export default function SignupPage() {
             )}
         </div>
 
-        <Button type="submit" className="w-full h-11" disabled={isLoading || Boolean(user)}>
+        <Button type="submit" className="w-full h-11" disabled={isLoading}>
             {isLoading ? (
                 <Loader size="small" text="Creating account..." />
-            ) : user ? (
-                <Loader size="small" text="Redirecting..." />
             ) : (
                 'Create Account'
             )}

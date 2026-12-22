@@ -12,7 +12,7 @@ export async function GET(req, { params }) {
         const { id } = await params;
 
         const tournament = await findTournamentByIdOrSlug(Tournament, id, {
-            select: 'title slug game format event ageCategory ageCutoffDate eligibilityCategory registrationScope allowedCity status startDate endDate maxParticipants entryFee termsAndConditions currency academy tenantId',
+            select: 'title slug game format event ageCategory ageCutoffDate eligibilityCategory registrationScope allowedCity status startDate endDate startTime endTime maxParticipants entryFee termsAndConditions currency academy tenantId',
             populate: { path: 'academy', select: 'name slug tenantId location logo mapLink' }
         });
 

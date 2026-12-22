@@ -9,6 +9,7 @@ import Notification from '@/models/Notification';
 import { protect } from '@/lib/auth';
 import { findTournamentByIdOrSlug } from '@/lib/tournamentSlug';
 import { isAgeRestrictedCategory, validatePlayerAgeForCategory } from '@/lib/tournamentAge';
+import { findSameDateConflicts } from '@/lib/tournamentSchedule';
 import { emitLiveUpdate } from '@/lib/liveEvents';
 import { sendPartnerRegistrationEmail } from '@/lib/mailer';
 
@@ -215,17 +216,48 @@ export async function POST(req, { params }) {
             return NextResponse.json({ message: 'You are already registered for this tournament' }, { status: 400 });
         }
 
-        // Also check if partner email is already registered in this tournament
+        // Check if partner is already CONFIRMED in this tournament (pending invites still allow other players to approach them)
         for (const pEmail of partnerEmails) {
             const partnerExisting = await Registration.findOne({
                 tenantId: tournament.tenantId,
                 tournament: tournamentId,
                 status: { $ne: 'rejected' },
-                'teamMembers.email': { $regex: new RegExp(`^${pEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+                teamMembers: {
+                    $elemMatch: {
+                        email: { $regex: new RegExp(`^${pEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+                        inviteStatus: { $nin: ['pending', 'declined'] }
+                    }
+                }
             });
             if (partnerExisting) {
                 return NextResponse.json(
-                    { message: `Partner (${pEmail}) is already registered in this tournament.` },
+                    { message: `Partner (${pEmail}) is already confirmed in this tournament.` },
+                    { status: 400 }
+                );
+            }
+        }
+
+        // Prevent registering in two tournaments happening on the same date / overlapping dates
+        const sameDateConflicts = await findSameDateConflicts(tournament);
+        const leadConflict =
+            (user.email && sameDateConflicts.conflictByEmail.get(user.email.trim().toLowerCase())) ||
+            sameDateConflicts.conflictByUserId.get(String(user._id)) ||
+            null;
+        if (leadConflict) {
+            return NextResponse.json(
+                {
+                    message: `You are already playing in another tournament ("${leadConflict.tournamentTitle}" on ${leadConflict.dateLabel}) and cannot register for another tournament on the same date.`
+                },
+                { status: 400 }
+            );
+        }
+        for (const pEmail of partnerEmails) {
+            const partnerConflict = sameDateConflicts.conflictByEmail.get(pEmail) || null;
+            if (partnerConflict) {
+                return NextResponse.json(
+                    {
+                        message: `Partner (${pEmail}) is already playing in another tournament ("${partnerConflict.tournamentTitle}" on ${partnerConflict.dateLabel}).`
+                    },
                     { status: 400 }
                 );
             }
@@ -244,12 +276,19 @@ export async function POST(req, { params }) {
         // Enforce server-side entry fee (prevent client-side fee tampering)
         const serverFee = typeof tournament.entryFee === 'number' && tournament.entryFee >= 0 ? tournament.entryFee : 0;
 
+        // Mark lead player as accepted and any invited partner(s) as pending acceptance
+        const membersWithInviteStatus = normalizedMembers.map((m, idx) => ({
+            ...m,
+            inviteStatus: idx > 0 && m.email && m.email !== leadEmail ? 'pending' : 'accepted',
+            respondedAt: idx === 0 ? new Date() : null
+        }));
+
         const registration = await Registration.create({
             tenantId: tournament.tenantId,
             tournament: tournamentId,
             user: user._id,
             teamName: cleanTeamName,
-            teamMembers: normalizedMembers,
+            teamMembers: membersWithInviteStatus,
             city: typeof city === 'string' ? city.trim() : '',
             paymentAmount: serverFee,
             paymentStatus: 'pending',
@@ -299,9 +338,9 @@ export async function POST(req, { params }) {
                         try {
                             await Notification.create({
                                 type: 'partner_registration',
-                                title: 'Added to Tournament Team',
-                                message: `${user.name || normalizedMembers[0]?.name || 'A teammate'} registered you in "${cleanTeamName}" for ${tournament.title}.`,
-                                href: `/dashboard/player/${tKey}`,
+                                title: 'Tournament Partner Invite',
+                                message: `${user.name || normalizedMembers[0]?.name || 'A teammate'} invited you to play in "${cleanTeamName}" for ${tournament.title}. Open your dashboard to accept or decline.`,
+                                href: '/dashboard/player',
                                 targetUsers: [existingMemberUser._id],
                                 targetTenantId: null,
                                 tournamentId: tournament._id,

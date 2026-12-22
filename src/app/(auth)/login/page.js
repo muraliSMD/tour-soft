@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff } from 'lucide-react';
@@ -11,27 +11,17 @@ import Loader from '@/components/ui/Loader';
 import useAuthStore from '@/store/useAuthStore';
 import { getDashboardBase } from '@/lib/routes';
 
+const emptySubscribe = () => () => {};
+
 export default function LoginPage() {
   const router = useRouter();
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const { login, isLoading, isError, isSuccess, message, user, activeTenantSlug } = useAuthStore();
+  const isRedirecting = mounted && Boolean(user);
   
-  // Get safe relative redirect URL and deactivation flag from query params
-  const [redirectUrl] = useState(() => {
-      if (typeof window !== 'undefined') {
-          const params = new URLSearchParams(window.location.search);
-          const redirect = params.get('redirect');
-          if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) {
-              return redirect;
-          }
-      }
-      return null;
-  });
-  const [deactivatedNotice] = useState(() => {
-      if (typeof window !== 'undefined') {
-          return new URLSearchParams(window.location.search).get('deactivated') === '1';
-      }
-      return false;
-  });
+  // Get safe relative redirect URL and deactivation flag after mount to avoid hydration mismatches
+  const [redirectUrl, setRedirectUrl] = useState(null);
+  const [deactivatedNotice, setDeactivatedNotice] = useState(false);
   
   const [formData, setFormData] = useState({
       email: '',
@@ -47,16 +37,25 @@ export default function LoginPage() {
       if (typeof window === 'undefined') return;
       const params = new URLSearchParams(window.location.search);
       const prefillEmail = (params.get('email') || '').trim();
-      if (!prefillEmail) return;
+      const redirect = params.get('redirect');
+      const safeRedirect = redirect && redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : null;
+      const isDeactivated = params.get('deactivated') === '1';
 
       let active = true;
       Promise.resolve().then(() => {
           if (!active) return;
-          setFormData((prev) => ({
-              ...prev,
-              email: prev.email || prefillEmail
-          }));
+          if (safeRedirect) setRedirectUrl(safeRedirect);
+          if (isDeactivated) setDeactivatedNotice(true);
+          if (prefillEmail) {
+              setFormData((prev) => ({
+                  ...prev,
+                  email: prev.email || prefillEmail
+              }));
+          }
       });
+      if (!prefillEmail) {
+          return () => { active = false; };
+      }
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(prefillEmail)) {
           fetch('/api/auth/check-email', {
               method: 'POST',
@@ -197,10 +196,10 @@ export default function LoginPage() {
             />
         </div>
 
-        <Button type="submit" className="w-full h-11 mt-2" disabled={isLoading || Boolean(user)}>
+        <Button type="submit" className="w-full h-11 mt-2" disabled={isLoading || isRedirecting}>
             {isLoading ? (
                 <Loader size="small" text="Signing in..." />
-            ) : user ? (
+            ) : isRedirecting ? (
                 <Loader size="small" text="Redirecting..." />
             ) : (
                 'Sign In'
