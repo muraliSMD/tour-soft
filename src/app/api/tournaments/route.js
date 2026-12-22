@@ -68,6 +68,8 @@ export async function POST(req) {
             academy,
             startDate,
             endDate,
+            startTime = '',
+            endTime = '',
             ageCategory = 'Open Age',
             ageCutoffDate = null,
             eligibilityCategory = 'Open',
@@ -113,6 +115,15 @@ export async function POST(req) {
         }
         const cleanTerms = typeof termsAndConditions === 'string' ? termsAndConditions.trim() : '';
 
+        const cleanStartTime = typeof startTime === 'string' ? startTime.trim() : '';
+        const cleanEndTime = typeof endTime === 'string' ? endTime.trim() : '';
+        if (cleanStartTime && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(cleanStartTime)) {
+            return NextResponse.json({ message: 'Invalid start time format (expected HH:MM)' }, { status: 400 });
+        }
+        if (cleanEndTime && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(cleanEndTime)) {
+            return NextResponse.json({ message: 'Invalid end time format (expected HH:MM)' }, { status: 400 });
+        }
+
         const tournament = await Tournament.create({
             tenantId: tenantCtx.tenantId,
             user: user._id,
@@ -130,7 +141,9 @@ export async function POST(req) {
             entryFee: parsedEntryFee,
             termsAndConditions: cleanTerms,
             startDate,
-            endDate
+            endDate,
+            startTime: cleanStartTime,
+            endTime: cleanEndTime
         });
 
         // Broadcast new tournament notification to ALL other academies + trigger real-time bell refresh

@@ -29,7 +29,16 @@ const registrationSchema = mongoose.Schema({
         email: { type: String },
         phone: { type: String },
         dateOfBirth: { type: Date },
-        age: { type: Number }
+        age: { type: Number },
+        inviteStatus: {
+            type: String,
+            enum: ['accepted', 'pending', 'declined'],
+            default: 'accepted'
+        },
+        respondedAt: {
+            type: Date,
+            default: null
+        }
     }],
     paymentStatus: {
         type: String,

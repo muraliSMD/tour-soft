@@ -60,7 +60,7 @@ export default function RefereeTournamentMatchesPage() {
                                 </div>
                             </div>
                             
-                            <Link href={`/dashboard/tournaments/${match.tournament?._id}/matches/${match._id}`}>
+                            <Link href={`/dashboard/tournaments/${match.tournament?.slug || match.tournament?._id}/matches/${match._id}`}>
                                 <Button>
                                     {match.status === 'completed' ? 'View Details' : 'Enter Score'}
                                 </Button>

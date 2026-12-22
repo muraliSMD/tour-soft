@@ -8,6 +8,7 @@ import DeleteConfirmationModal from '@/components/ui/DeleteConfirmationModal';
 import ViewModeToggle from '@/components/ui/ViewModeToggle';
 import { popup } from '@/store/usePopupStore';
 import { ShareRegistrationButton } from '@/components/tournament/ShareRegistrationWidget';
+import AddTeamModal from '@/components/tournament/AddTeamModal';
 import useRegistrationStore from '@/store/useRegistrationStore';
 import useTournamentStore from '@/store/useTournamentStore';
 import useAuthStore from '@/store/useAuthStore';
@@ -40,56 +41,8 @@ export default function RegistrationsManagementPage() {
 
     // Modal State
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-    const [formData, setFormData] = useState({
-        teamName: '',
-        player1: '',
-        player2: '',
-        phone: '',
-        city: ''
-    });
 
     const canManage = user?.role === 'owner' || user?.role === 'admin';
-    const [submittingTeam, setSubmittingTeam] = useState(false);
-
-    const isAddTeamValid =
-        formData.teamName.trim().length > 0 &&
-        formData.player1.trim().length > 0 &&
-        formData.phone.trim().length > 0 &&
-        formData.city.trim().length > 0;
-
-    // Manual Registration Handler
-    const handleAddTeam = async (e) => {
-        e.preventDefault();
-        if (!isAddTeamValid || submittingTeam) return;
-        setSubmittingTeam(true);
-        try {
-            const { default: api } = await import('@/lib/axios');
-            
-            const payload = {
-                teamName: formData.teamName.trim(),
-                teamMembers: [
-                    { name: formData.player1.trim(), phone: formData.phone.trim() }
-                ],
-                city: formData.city.trim()
-            };
-            
-            if (formData.player2.trim()) {
-                 payload.teamMembers.push({ name: formData.player2.trim(), phone: formData.phone.trim() });
-            }
-
-            await api.post(`/tournaments/${params.id}/manual-register`, payload);
-            
-            setIsAddModalOpen(false);
-            setFormData({ teamName: '', player1: '', player2: '', phone: '', city: '' });
-            getTournamentRegistrations(params.id); // Refresh
-            popup.success('Team added successfully!', 'Team Added');
-        } catch (error) {
-            console.error(error);
-            popup.error(error.response?.data?.message || 'Failed to add team');
-        } finally {
-            setSubmittingTeam(false);
-        }
-    };
 
     const handleApprove = async (regId) => {
         try {
@@ -214,87 +167,14 @@ export default function RegistrationsManagementPage() {
                 confirmText="Delete Team"
             />
 
-            {/* Add Team Modal */}
-            {isAddModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-3 sm:p-4">
-                    <Card className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 relative">
-                        <button 
-                            onClick={() => setIsAddModalOpen(false)}
-                            className="absolute top-4 right-4 text-text-muted hover:text-white"
-                        >
-                            ✕
-                        </button>
-                        <h3 className="text-lg font-bold text-white mb-4">Add Team</h3>
-                        
-                        <form onSubmit={handleAddTeam} className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium text-text-muted mb-1">Team Name</label>
-                                <input
-                                    type="text"
-                                    value={formData.teamName}
-                                    onChange={(e) => setFormData({...formData, teamName: e.target.value})}
-                                    className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white"
-                                    required
-                                    placeholder="Enter Team Name"
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-text-muted mb-1">Player 1 Name</label>
-                                    <input
-                                        type="text"
-                                        value={formData.player1}
-                                        onChange={(e) => setFormData({...formData, player1: e.target.value})}
-                                        className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white"
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-text-muted mb-1">Player 2 Name (Optional)</label>
-                                    <input
-                                        type="text"
-                                        value={formData.player2}
-                                        onChange={(e) => setFormData({...formData, player2: e.target.value})}
-                                        className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white"
-                                        placeholder="For Doubles"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-text-muted mb-1">Phone Number</label>
-                                    <input
-                                        type="tel"
-                                        value={formData.phone}
-                                        onChange={(e) => setFormData({...formData, phone: e.target.value})}
-                                        className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white"
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-text-muted mb-1">City</label>
-                                    <input
-                                        type="text"
-                                        value={formData.city}
-                                        onChange={(e) => setFormData({...formData, city: e.target.value})}
-                                        className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2 text-white"
-                                        required
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="flex justify-end gap-3 mt-6">
-                                <Button type="button" variant="secondary" onClick={() => setIsAddModalOpen(false)}>Cancel</Button>
-                                <Button type="submit" disabled={!isAddTeamValid || submittingTeam}>
-                                    {submittingTeam ? 'Adding...' : 'Add Team'}
-                                </Button>
-                            </div>
-                        </form>
-                    </Card>
-                </div>
-            )}
+            {/* Add Team Modal (Searchable Player Directory / Membership Pool + Email Invite) */}
+            <AddTeamModal
+                isOpen={isAddModalOpen}
+                onClose={() => setIsAddModalOpen(false)}
+                tournamentId={params.id}
+                tournament={activeTournament}
+                onTeamAdded={() => getTournamentRegistrations(params.id)}
+            />
 
             {viewMode === 'list' ? (
                 <Card className="p-0 overflow-hidden">
@@ -320,7 +200,21 @@ export default function RegistrationsManagementPage() {
                                             </div>
                                         </td>
                                         <td className="px-4 py-3.5 text-xs text-text-muted">
-                                            {reg.teamMembers?.map((m) => m.name).join(', ') || '—'}
+                                            {reg.teamMembers?.map((m, idx) => (
+                                                <span key={idx} className="inline-flex items-center gap-1 mr-2">
+                                                    <span>{m.name}</span>
+                                                    {m.inviteStatus === 'pending' && (
+                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300">
+                                                            Invite Pending
+                                                        </span>
+                                                    )}
+                                                    {m.inviteStatus === 'declined' && (
+                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500/20 text-red-300">
+                                                            Declined
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            )) || '—'}
                                         </td>
                                         <td className="px-4 py-3.5 font-semibold text-primary">
                                             ₹{reg.paymentAmount || 0}
@@ -339,7 +233,14 @@ export default function RegistrationsManagementPage() {
                                             <div className="flex items-center justify-end gap-2">
                                                 {canManage && reg.status === 'pending' && (
                                                     <>
-                                                        <Button size="sm" onClick={() => handleApprove(reg._id)}>Approve</Button>
+                                                        <Button
+                                                            size="sm"
+                                                            onClick={() => handleApprove(reg._id)}
+                                                            disabled={(reg.teamMembers || []).some((m) => m.inviteStatus === 'pending')}
+                                                            title={(reg.teamMembers || []).some((m) => m.inviteStatus === 'pending') ? 'Waiting for partner to accept invite' : ''}
+                                                        >
+                                                            Approve
+                                                        </Button>
                                                         <Button size="sm" variant="danger" onClick={() => handleRejectClick(reg)}>Reject</Button>
                                                     </>
                                                 )}
@@ -409,10 +310,20 @@ export default function RegistrationsManagementPage() {
                                 <h4 className="text-sm font-semibold text-white mb-2">Team Members</h4>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                     {reg.teamMembers?.map((member, idx) => (
-                                        <div key={idx} className="text-sm text-text-muted">
+                                        <div key={idx} className="text-sm text-text-muted flex flex-wrap items-center gap-1.5">
                                             <span className="text-white">{member.name}</span>
-                                            {member.email && ` • ${member.email}`}
-                                            {member.phone && ` • ${member.phone}`}
+                                            {member.email && <span>• {member.email}</span>}
+                                            {member.phone && <span>• {member.phone}</span>}
+                                            {member.inviteStatus === 'pending' && (
+                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                                    Invite Pending
+                                                </span>
+                                            )}
+                                            {member.inviteStatus === 'declined' && (
+                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-red-500/20 text-red-300 border border-red-500/30">
+                                                    Declined
+                                                </span>
+                                            )}
                                         </div>
                                     ))}
                                 </div>
@@ -467,13 +378,23 @@ export default function RegistrationsManagementPage() {
 
                             {/* Admin Actions */}
                             {canManage && reg.status === 'pending' && (
-                                <div className="flex gap-2 pt-2 border-t border-white/5">
-                                    <Button size="sm" onClick={() => handleApprove(reg._id)}>
+                                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
+                                    <Button
+                                        size="sm"
+                                        onClick={() => handleApprove(reg._id)}
+                                        disabled={(reg.teamMembers || []).some((m) => m.inviteStatus === 'pending')}
+                                        title={(reg.teamMembers || []).some((m) => m.inviteStatus === 'pending') ? 'Waiting for partner to accept invite' : ''}
+                                    >
                                         ✓ Approve
                                     </Button>
                                     <Button size="sm" variant="danger" onClick={() => handleRejectClick(reg)}>
                                         ✕ Reject
                                     </Button>
+                                    {(reg.teamMembers || []).some((m) => m.inviteStatus === 'pending') && (
+                                        <span className="text-xs text-amber-300">
+                                            Waiting for partner to accept invite
+                                        </span>
+                                    )}
                                 </div>
                             )}
                         </div>

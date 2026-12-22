@@ -20,6 +20,7 @@ import Button from '@/components/ui/Button';
 import MatchTimer from '@/components/match/MatchTimer';
 import api from '@/lib/axios';
 import useAuthStore from '@/store/useAuthStore';
+import { popup } from '@/store/usePopupStore';
 
 export default function PlayerDashboardPage() {
     const { user } = useAuthStore();
@@ -28,6 +29,7 @@ export default function PlayerDashboardPage() {
     const [upcomingTournaments, setUpcomingTournaments] = useState([]);
     const [myActiveMatches, setMyActiveMatches] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [respondingInviteId, setRespondingInviteId] = useState(null);
 
     const loadDashboard = useCallback(async (silent = false) => {
         try {
@@ -123,6 +125,32 @@ export default function PlayerDashboardPage() {
         };
     }, [loadDashboard]);
 
+    const myEmail = (user?.email || '').trim().toLowerCase();
+    const pendingPartnerInvites = registrations.filter((r) => {
+        if (!r || r.status === 'rejected' || !myEmail) return false;
+        return (r.teamMembers || []).some(
+            (m) => (m.email || '').trim().toLowerCase() === myEmail && m.inviteStatus === 'pending'
+        );
+    });
+
+    const handlePartnerInviteResponse = async (regId, action) => {
+        if (respondingInviteId) return;
+        setRespondingInviteId(regId);
+        try {
+            const res = await api.patch(`/registrations/${regId}/partner-response`, { action });
+            if (action === 'accept') {
+                popup.success(res.data?.message || 'Partner invite accepted!', 'Invite Accepted');
+            } else {
+                popup.info(res.data?.message || 'Partner invite declined.', 'Invite Declined');
+            }
+            await loadDashboard(true);
+        } catch (err) {
+            popup.error(err.response?.data?.message || 'Failed to respond to partner invite');
+        } finally {
+            setRespondingInviteId(null);
+        }
+    };
+
     const registeredTournamentIds = new Set(
         registrations.map(r => r.tournament?._id).filter(Boolean)
     );
@@ -170,6 +198,82 @@ export default function PlayerDashboardPage() {
                     </Link>
                 </div>
             </div>
+
+            {/* Pending Partner Invites (Accept / Decline required to confirm team) */}
+            {pendingPartnerInvites.length > 0 && (
+                <Card className="p-5 sm:p-6 border-primary/40 bg-gradient-to-br from-primary/10 via-surface to-surface space-y-4">
+                    <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-primary/20 border border-primary/40 text-primary flex items-center justify-center shrink-0">
+                            <Bell className="w-5 h-5 animate-pulse" />
+                        </div>
+                        <div>
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-primary mb-0.5">
+                                Action Required • {pendingPartnerInvites.length} Partner {pendingPartnerInvites.length === 1 ? 'Invite' : 'Invites'}
+                            </div>
+                            <h2 className="text-lg font-bold text-white">
+                                You&apos;ve Been Invited to Play as a Partner
+                            </h2>
+                            <p className="text-xs sm:text-sm text-text-muted">
+                                Accept the invite below to confirm your spot in the tournament team, or decline if you cannot play.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="space-y-3">
+                        {pendingPartnerInvites.map((reg) => {
+                            const inviter = (reg.teamMembers || []).find(
+                                (m) => (m.email || '').trim().toLowerCase() !== myEmail
+                            );
+                            const isBusy = respondingInviteId === reg._id;
+                            return (
+                                <div
+                                    key={reg._id}
+                                    className="p-4 rounded-xl bg-background/70 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                                >
+                                    <div className="space-y-1 min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="text-sm font-bold text-white">
+                                                {reg.tournament?.title || 'Tournament'}
+                                            </span>
+                                            {reg.tournament?.event && (
+                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary/15 text-secondary border border-secondary/30">
+                                                    {reg.tournament.event}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-text-muted">
+                                            Team: <strong className="text-white">{reg.teamName}</strong>
+                                            {inviter?.name ? (
+                                                <> • Invited by <strong className="text-primary">{inviter.name}</strong></>
+                                            ) : null}
+                                            {reg.tournament?.startDate ? (
+                                                <> • {new Date(reg.tournament.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</>
+                                            ) : null}
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <Button
+                                            size="sm"
+                                            disabled={isBusy}
+                                            onClick={() => handlePartnerInviteResponse(reg._id, 'accept')}
+                                        >
+                                            {isBusy ? 'Saving...' : 'Accept Invite'}
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="danger"
+                                            disabled={isBusy}
+                                            onClick={() => handlePartnerInviteResponse(reg._id, 'decline')}
+                                        >
+                                            Decline
+                                        </Button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </Card>
+            )}
 
             {/* Active Tournament Notification Banner + Matches to Play */}
             {activeRegisteredTournaments.length > 0 && (

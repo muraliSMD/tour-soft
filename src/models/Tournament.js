@@ -70,6 +70,16 @@ const tournamentSchema = mongoose.Schema({
     endDate: {
         type: Date
     },
+    startTime: {
+        type: String,
+        trim: true,
+        default: '' // 24h format "HH:MM", e.g. "09:00"
+    },
+    endTime: {
+        type: String,
+        trim: true,
+        default: '' // 24h format "HH:MM", e.g. "13:00"
+    },
     status: {
         type: String,
         enum: ['Draft', 'Active', 'Completed'],

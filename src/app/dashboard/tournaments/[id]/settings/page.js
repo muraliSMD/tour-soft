@@ -107,6 +107,16 @@ const eligibilityCategories = [
   "Advanced / Pro"
 ];
 
+const TIME_SLOTS = Array.from({ length: 37 }, (_, idx) => {
+  const totalMins = 5 * 60 + idx * 30;
+  const h24 = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  const value = `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return { value, label: `${h12}:${String(m).padStart(2, '0')} ${period}` };
+});
+
 function UpdateTournamentForm({ tournamentId }) {
     const { getTournament, activeTournament, updateTournament, isLoading } = useTournamentStore();
     const [formData, setFormData] = React.useState({
@@ -118,6 +128,8 @@ function UpdateTournamentForm({ tournamentId }) {
         registrationScope: 'open',
         allowedCity: '',
         startDate: '',
+        startTime: '',
+        endTime: '',
         maxParticipants: 16,
         entryFee: 0,
         termsAndConditions: ''
@@ -139,6 +151,8 @@ function UpdateTournamentForm({ tournamentId }) {
                 registrationScope: activeTournament.registrationScope || 'open',
                 allowedCity: activeTournament.allowedCity || '',
                 startDate: activeTournament.startDate || '',
+                startTime: activeTournament.startTime || '',
+                endTime: activeTournament.endTime || '',
                 maxParticipants: activeTournament.maxParticipants || 16,
                 entryFee: activeTournament.entryFee ?? 0,
                 termsAndConditions: activeTournament.termsAndConditions || ''
@@ -147,12 +161,14 @@ function UpdateTournamentForm({ tournamentId }) {
     }, [activeTournament, tournamentId, getTournament]);
 
     const parsedEntryFee = formData.entryFee === '' ? 0 : Number(formData.entryFee);
+    const timeRangeValid = !formData.startTime || !formData.endTime || formData.endTime > formData.startTime;
     const isValid =
         formData.title.trim().length > 0 &&
         Boolean(formData.format) &&
         Number(formData.maxParticipants) >= 2 &&
         !Number.isNaN(parsedEntryFee) &&
         parsedEntryFee >= 0 &&
+        timeRangeValid &&
         (formData.registrationScope !== 'city' || formData.allowedCity.trim().length > 0);
 
     const handleUpdate = async () => {
@@ -305,6 +321,43 @@ function UpdateTournamentForm({ tournamentId }) {
                             placeholder="Select start date"
                         />
                     </div>
+                    <div>
+                        <label className="block text-sm font-medium text-text-muted mb-1.5">
+                            Start Time
+                        </label>
+                        <select
+                            value={formData.startTime}
+                            onChange={(e) => setFormData({ ...formData, startTime: e.target.value, endTime: e.target.value ? formData.endTime : '' })}
+                            className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                        >
+                            <option value="">All Day</option>
+                            {TIME_SLOTS.map((slot) => (
+                                <option key={slot.value} value={slot.value}>{slot.label}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium text-text-muted mb-1.5">
+                            End Time
+                        </label>
+                        <select
+                            value={formData.endTime}
+                            onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
+                            disabled={!formData.startTime}
+                            className="w-full bg-surface-highlight border border-white/10 rounded-lg px-4 py-2.5 text-sm text-white focus:ring-2 focus:ring-primary focus:border-transparent outline-none disabled:opacity-50"
+                        >
+                            <option value="">Default (+3 hrs)</option>
+                            {TIME_SLOTS.map((slot) => (
+                                <option key={slot.value} value={slot.value}>{slot.label}</option>
+                            ))}
+                        </select>
+                        {!timeRangeValid && (
+                            <p className="mt-1 text-xs text-red-400">End time must be after start time.</p>
+                        )}
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                      <div>
                         <label className="block text-sm font-medium text-text-muted mb-1.5">
                             Max Participants
